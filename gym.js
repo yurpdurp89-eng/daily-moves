@@ -18,11 +18,12 @@ const lasts = (p, ex) => Math.max(5, Math.round((p.base + ex.reduce((n, x) => n 
 /* The exercises you'll really do: running steps filled in, and the last ones dropped when you're short on time. */
 function exOf(w) {
   const p = PLAN[w]; let ex = p.ex.map(x => x.steps ? stepUp(x) : x);
-  while (S.setup.len && ex.length > 3 && lasts(p, ex) > S.setup.len) ex = ex.slice(0, -1);
+  while (S.setup.len && !p.own && ex.length > 3 && lasts(p, ex) > S.setup.len) ex = ex.slice(0, -1);
   return ex;
 }
 const gymMins = w => lasts(PLAN[w], exOf(w));
 const exIn = A => PLAN[A.day].ex.slice(0, A.sets.length).map(x => x.steps ? stepUp(x) : x);
+const noFin = A => A.easy || A.short; // no challenge at the end
 const usesWeight = w => PLAN[w].ex.some(x => UNITS[x.type][0]);
 /* Gentle plans don't have a hard week. */
 const GENTLE = [{name: 'Learn the moves', tip: 'Go slowly and stay comfortable.'}, {name: 'Build', tip: 'Add a rep or a few seconds if it feels good.'}, {name: 'Steady', tip: 'Same again, a little smoother. Never push into pain.'}, {name: 'Recover', tip: 'One less set and no challenge. Rest is part of the plan.'}];
@@ -42,13 +43,16 @@ function target(x, easy = isEasy()) {
 }
 const showSets = (x, l) => { const t = l.map(s => UNITS[x.type][0] ? `${s[0]} × ${s[1]}` : `${s[1]}`); return t.length > 2 && new Set(t).size === 1 ? `${t[0]} on all ${t.length} sets` : t.join(', '); };
 
+/* Opens a video search, because seeing a move once beats reading about it. */
+const watch = x => `<a href="https://www.youtube.com/results?search_query=${encodeURIComponent('how to ' + x.name.toLowerCase() + ' proper form')}" target="_blank" rel="noopener noreferrer">Find a video of it</a>`;
+
 /* ---------- workout preview ---------- */
 function preview(day) {
   const p = PLAN[day];
-  $('#sheet').innerHTML = `<h1>${p.name}</h1><p class="soft">${[weekList().filter(([, w]) => w == day).map(([d]) => DAYS[d]).join(' and '), `about ${gymMins(day)} min`].filter(Boolean).join(', ').replace(/^a/, 'A')}</p>${planOf(day).note ? `<p class="warnline"><b>First:</b> ${planOf(day).note}</p>` : ''}<p><b>Warm up:</b> ${p.warm}</p>
-    <ul class="plain">${exOf(day).map(x => `<li><b>${x.name}</b><span>${setsOf(x)} × ${amount(x).replace(' reps', '')}</span></li>`).join('')}</ul>
+  $('#sheet').innerHTML = `<h1>${esc(p.name)}</h1><p class="soft">${[weekList().filter(([, w]) => w == day).map(([d]) => DAYS[d]).join(' and '), `about ${gymMins(day)} min`].filter(Boolean).join(', ').replace(/^a/, 'A')}</p>${planOf(day).note ? `<p class="warnline"><b>First:</b> ${planOf(day).note}</p>` : ''}<p><b>Warm up:</b> ${p.warm}</p><p class="soft small">Tap an exercise to see how to do it.</p>
+    <ul class="plain">${exOf(day).map(x => `<li><details class="move"><summary><b>${x.name}</b><span>${setsOf(x)} × ${amount(x).replace(' reps', '')}</span></summary>${figure(x.name)}<p class="soft">${x.how} Or try: ${x.swap}.</p><p>${watch(x)}</p></details></li>`).join('')}</ul>
     ${weekNo() === 3 ? '' : `<p><b>Challenge:</b> ${p.fin.name}${best(day) ? `. Your record is ${best(day)} ${p.fin.unit}` : ''}</p>`}
-    <button class="btn main wide" data-gym="${day}">${S.active?.day == day ? 'Continue' : 'Start'}</button><button class="btn wide" data-close>Close</button>`;
+    <button class="btn main wide" data-gym="${day}">${S.active?.day == day ? 'Continue' : 'Start'}</button>${ownButtons(day)}<button class="btn wide" data-close>Close</button>`;
   $('#sheet').showModal(); $('#sheet').scrollTop = 0;
 }
 
@@ -63,7 +67,7 @@ function bestSet(x) {
 }
 const recordOf = (x, sets) => Math.max(0, ...(UNITS[x.type][0] ? sets.filter(s => s[1] >= x.lo).map(s => s[0]) : sets.map(s => s[1])));
 
-function openGym(day, forId, light) {
+function openGym(day, forId, light, short) {
   if ($('#sheet').open) $('#sheet').close();
   initAudio();
   if (S.active && S.active.day != day) {
@@ -73,8 +77,8 @@ function openGym(day, forId, light) {
   if (!S.active) {
     forId ||= itemsFor(today()).find(i => i.gym == day)?.id;
     const easy = !!light || weekNo() === 3;
-    S.active = {day: +day, forId, date: key(today()), start: Date.now(), i: 0, easy, score: '',
-      sets: exOf(day).map(x => Array.from({length: setsOf(x, easy)}, () => ({w: target(x, easy), r: '', ok: false})))};
+    S.active = {day: +day, forId, date: key(today()), start: Date.now(), i: 0, easy, score: '', ...(short && {short: true}),
+      sets: (short ? shortEx(day) : exOf(day)).map(x => Array.from({length: short ? shortSets(x) : setsOf(x, easy)}, () => ({w: target(x, easy), r: '', ok: false})))};
     save();
   }
   sel = null; tips = {}; wake(); drawGym();
@@ -84,7 +88,7 @@ function upNext() {
   const A = S.active, p = PLAN[A.day], ex = exIn(A), x = ex[A.i], k = A.sets[A.i].findIndex(s => !s.ok), n = ex[A.i + 1];
   if (k >= 0) return [`Set ${k + 1} of ${A.sets[A.i].length}`, setText(x, A.sets[A.i][k].w, x.hi), x.name];
   if (n) { const s = A.sets[A.i + 1].find(s => !s.ok) || A.sets[A.i + 1][0]; return ['Next exercise', n.name, s.w === '' && UNITS[n.type][0] ? `${A.sets[A.i + 1].length} sets of ${range(n)}` : setText(n, s.w, n.hi)]; }
-  return A.easy ? ['Next', 'Cool down', 'Walk 5 minutes'] : ['Next', 'The challenge', p.fin.name];
+  return noFin(A) ? ['Next', 'Cool down', 'Walk 5 minutes'] : ['Next', 'The challenge', p.fin.name];
 }
 function drawGym() {
   const A = S.active, p = PLAN[A.day], ex = exIn(A), n = ex.length, x = ex[A.i], el = $('#gym'); el.hidden = false; el.className = ''; document.body.classList.add('lock');
@@ -107,17 +111,17 @@ function drawGym() {
       ${A.i || all.some(s => s.ok) ? '' : `<p class="warm"><b>Warm up first.</b> ${p.warm}${wu === 'lb' ? ' Then do 2 light sets of this lift.' : ''}</p>`}
       ${s ? `<div class="now"><div class="split"><h2>Set ${k + 1} of ${all.length}</h2>${s.ok ? '<button class="text" data-g="undo">Mark not done</button>' : ''}</div><div class="dials">${wu ? dial('w', s.w, wu, wu === 'mph' ? 'speed' : 'weight', wu === 'mph' ? .5 : small ? 1 : 5) : ''}${dial('r', s.r === '' ? x.hi : s.r, ru, ru === 'sec' ? 'seconds' : 'reps', x.hi >= 120 ? 30 : ru === 'sec' ? 5 : 1)}</div>${ru === 'sec' && !s.ok ? `<button class="btn wide" data-g="hold">Start the ${mmss(+s.r || x.hi)} timer</button>` : ''}</div>` : '<div class="now"><h2>All sets done</h2><p class="soft">Tap a set below to fix it.</p></div>'}
       <div class="chips">${all.map((o, i) => `<button class="${o.ok ? 'ok' : ''} ${i === k ? 'cur' : ''}" data-pick="${i}" aria-label="Set ${i + 1}${o.ok ? ', done' : ''}"><small>${o.ok ? '✓ ' : ''}Set ${i + 1}</small>${setText(x, o.w, o.r === '' ? x.hi : o.r).replace(' sec', '')}</button>`).join('')}<button data-g="addset"><small>Add</small>+ set</button></div>
-      <details ${tips[A.i] ?? !l ? 'open' : ''}><summary>How to do it</summary><p>${x.how}</p><p class="soft">${planOf(A.day).place === 'gym' ? 'Machine busy? Do this instead' : 'Too hard or not for you? Try this'}: ${x.swap}.</p></details>`;
-    const label = !s ? (ex[A.i + 1] ? `Next: ${ex[A.i + 1].name}` : A.easy ? 'Cool down' : 'On to the challenge') : s.ok ? 'Save set' : `Set ${k + 1} done`;
+      <details ${tips[A.i] ?? !l ? 'open' : ''}><summary>How to do it</summary>${figure(x.name)}<p>${x.how}</p><p class="soft">${planOf(A.day).place === 'gym' ? 'Machine busy? Do this instead' : 'Too hard or not for you? Try this'}: ${x.swap}.</p><p>${watch(x)}</p></details>`;
+    const label = !s ? (ex[A.i + 1] ? `Next: ${ex[A.i + 1].name}` : noFin(A) ? 'Cool down' : 'On to the challenge') : s.ok ? 'Save set' : `Set ${k + 1} done`;
     foot = `${ring ? `<div class="rest"><span id="clock"></span><button data-g="grow">Show ring</button></div>` : ''}${nav(label)}`;
   } else {
-    body = A.easy ? '<h1>Nice work</h1><p>No challenge today. Walk 5 minutes and stretch.</p>'
+    body = noFin(A) ? '<h1>Nice work</h1><p>No challenge today. Walk 5 minutes and stretch.</p>'
       : `<p class="goal">The challenge</p><h1>${p.fin.name}</h1><p>${p.fin.how}</p><p class="soft">${best(A.day) ? `Record to beat: ${best(A.day)} ${p.fin.unit}` : 'First time. Whatever you get is the record.'}</p>
         <button class="btn wide" data-g="clock">${p.fin.time ? `Start the ${mmss(p.fin.time)} timer` : 'Start the stopwatch'}</button>
         <div class="now"><div class="dials"><div class="dial"><input id="score" type="number" inputmode="decimal" min="0" max="9999" step="any" value="${A.score}" placeholder="?" aria-label="Your score"><span>${p.fin.unit}</span></div></div></div><p class="soft">Then walk 5 minutes to cool down.</p>`;
     foot = nav('Finish workout');
   }
-  el.innerHTML = `<header><button data-g="close">Close</button><span>${A.easy && weekNo() !== 3 ? 'Lighter day, ' : ''}${Math.max(0, Math.round((Date.now() - A.start) / 60000))} min in</span><button data-g="finish">Finish</button></header><div class="dots">${dots}</div><div class="body">${body}</div><footer>${foot}</footer>`;
+  el.innerHTML = `<header><button data-g="close">Close</button><span>${A.short ? 'Short version, ' : A.easy && weekNo() !== 3 ? 'Lighter day, ' : ''}${Math.max(0, Math.round((Date.now() - A.start) / 60000))} min in</span><button data-g="finish">Finish</button></header><div class="dots">${dots}</div><div class="body">${body}</div><footer>${foot}</footer>`;
   tickRing();
 }
 
@@ -190,12 +194,12 @@ const repsIn = h => PLAN[h.day].ex.filter(x => UNITS[x.type][1] === 'reps').redu
 function summary(h, n, old) {
   const p = PLAN[h.day], ups = h.easy ? [] : p.ex.filter(x => h.sets[x.name] && UNITS[x.type][0]).map(x => ({x, was: h.sets[x.name].at(-1)[0], t: target(x, false)})).filter(u => u.t > u.was);
   const soon = (weekNo() + 1) % 4 === 3, el = $('#gym'), lb = moved(h); el.className = 'sum';
-  el.innerHTML = `<div class="body"><p class="goal">Workout done</p><h1>${h.recs.length ? (h.recs.length === 1 ? 'You broke a record.' : `You broke ${h.recs.length} records.`) : h.easy ? 'Smart work today.' : 'That one counts.'}</h1>
+  el.innerHTML = `<div class="body"><p class="goal">Workout done</p><h1>${h.recs.length ? (h.recs.length === 1 ? 'You broke a record.' : `You broke ${h.recs.length} records.`) : n < 8 && !h.easy ? 'Short, and done.' : h.easy ? 'Done, and not overdone.' : 'Done. Go eat something.'}</h1>
     <div class="card"><h2>${p.name}</h2><div class="big">${h.mins}<small>min</small></div><div class="stats"><div><b>${n}</b><span>${n === 1 ? 'set' : 'sets'}</span></div><div><b>${lb ? lb.toLocaleString() : repsIn(h)}</b><span>${lb ? 'lb moved' : 'reps'}</span></div><div><b>${h.recs.length}</b><span>${h.recs.length === 1 ? 'record' : 'records'}</span></div></div></div>
     ${h.recs.length ? `<div class="card"><h2>New records</h2><ul class="plain">${h.recs.map(r => `<li><b>${r.name}</b><span>${r.old} → <strong>${r.now}</strong> ${r.unit}</span></li>`).join('')}</ul></div>` : ''}
     ${h.score && !old ? `<div class="card"><h2>First challenge score</h2><p>${p.fin.name}: ${h.score} ${p.fin.unit}. That's the number to beat.</p></div>` : ''}
     <div class="card"><h2>Next time</h2>${ups.length ? `<ul class="plain">${ups.map(u => `<li><b>${u.x.name}</b><span>${u.was} → <strong>${u.t}</strong> ${UNITS[u.x.type][0]}</span></li>`).join('')}</ul>${soon ? '<p class="soft" style="margin-top:8px">Next week is recovery week, so these wait until the week after.</p>' : ''}` : `<p class="soft">${h.easy ? 'Lighter days don\'t change your targets. You pick up right where you left off.' : usesWeight(h.day) ? 'Same weights. Get every set to the top of its rep range and the weight goes up.' : 'Try for one more rep or a few more seconds than today.'}</p>`}</div>
-    ${lb ? '<p class="soft small">Weight moved counts what you logged, on both sides.</p>' : ''}</div><footer><div class="row foot"><button class="btn main grow" data-g="leave">Done</button></div></footer>`;
+    ${lb ? '<p class="soft small">Weight moved counts what you logged, on both sides.</p>' : ''}</div><footer><div class="row foot"><button class="btn" data-g="tell">Send</button><button class="btn main grow" data-g="leave">Done</button></div></footer>`;
   el.querySelector('.body').scrollTop = 0;
 }
 /* Your workout becomes a star and flies to its place in the universe. */
@@ -215,6 +219,7 @@ $('#gym').addEventListener('focusin', e => { if (e.target.matches('.dial input')
 $('#gym').addEventListener('toggle', e => { if (e.target.matches('details') && S.active) tips[S.active.i] = e.target.open; }, true);
 $('#gym').addEventListener('click', e => {
   const b = e.target.closest('button'), A = S.active; if (!b) return; const d = b.dataset, g = d.g;
+  if (g === 'tell') { const h = S.hist.at(-1); return tell(`Finished ${PLAN[h.day].name} today, ${h.mins} minutes${h.recs?.length ? ` and ${many(h.recs.length, 'new record')}` : ''}.`); }
   if (g === 'leave') { const r = b.getBoundingClientRect(); closeGym(); return flyStar(r, landStar()); }
   if (!A) return; const x = exIn(A)[A.i];
   if (d.step) {

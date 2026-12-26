@@ -99,9 +99,21 @@ const MOVES = {
   'Doorway chest stretch': [15, 0, 'sec', 'Mobility', 1, 'Forearms on a door frame, step through until you feel your chest.', 'One arm at a time'],
   'Wall angels': [20, 0, 'bw', 'Mobility', 1, 'Back on a wall, slide your arms up and down without arching.', 'On your back'],
   'Cobra': [15, 0, 'sec', 'Back', 1, 'Face down, lift your chest, shoulders away from your ears.', 'Rest on your forearms'],
-  // running. steps: [sets, seconds, rest]. You move up after 3 finished runs at a step.
-  'Run intervals': [90, 0, 'sec', null, 1, 'Easy enough that you could talk. Walk during the rest. Repeat a step as long as you like.', 'Fast walk or bike']
+  // sitting down
+  'Seated punches': [30, 0, 'sec', null, 1, 'Sit tall, punch forward one arm at a time. Go at a speed that gets you breathing.', 'Arm circles'],
+  'Arm circles': [30, 0, 'sec', 'Shoulders', 1, 'Arms out to the sides, small circles, then bigger. Change direction halfway.', 'Hands on your shoulders'],
+  'Seated march': [30, 0, 'bw', 'Quads', 1, 'Sit tall and lift one knee at a time. Count each side.', 'Seated punches'],
+  'Seated knee extension': [30, 0, 'bw', 'Quads', 1, 'Straighten one knee, hold for a second, lower slowly. Reps are for each leg.', 'Chest squeeze'],
+  'Band row, seated': [45, 0, 'bw', 'Back', 1, 'Band around your feet or a fixed post in front of you. Pull your elbows back and squeeze.', 'Squeeze your shoulder blades'],
+  'Chest squeeze': [30, 0, 'sec', 'Chest', 1, 'Press your palms together in front of your chest. Keep breathing.', 'Squeeze a pillow'],
+  'Seated lean back': [30, 0, 'bw', 'Core', 1, 'Sit forward, arms crossed, lean back a little without touching the chair, then sit tall.', 'Smaller lean'],
+  'Seated twist': [20, 0, 'bw', 'Mobility', 1, 'Feet still, arms crossed, turn your upper body and hold for 5 seconds. Reps are for each side.', 'Smaller turn'],
+  'Side reach': [20, 0, 'bw', 'Mobility', 1, 'Sit tall, reach one arm up and over. Reps are for each side.', 'Hand on the seat'],
+  // walking and running. steps: [sets, seconds, rest]. You move up after 3 finished runs at a step.
+  'Run intervals': [90, 0, 'sec', null, 1, 'Easy enough that you could talk. Walk during the rest. Repeat a step as long as you like.', 'Fast walk or bike'],
+  'Brisk walk': [30, 0, 'sec', null, 1, 'Fast enough that you can talk but not sing. Add the easy minutes before and after.', 'Bike, pool or treadmill']
 };
+const WALK_STEPS = [5, 8, 11, 15, 20, 25, 30].map(m => [1, m * 60, 30]);
 const RUN_STEPS = [[8, 60, 90], [6, 90, 120], [5, 120, 120], [4, 240, 150], [3, 300, 180], [2, 480, 180], [2, 600, 180], [1, 1200, 60], [1, 1500, 60], [1, 1680, 60], [1, 1800, 60]];
 const RINGS = ['Legs', 'Push', 'Cardio', 'Pull', 'Full body', 'Core'];
 
@@ -149,6 +161,11 @@ const EXTRA = {
   103: W('Deadlift day', 'Dead', 'Pull', '5 min row, 10 glute bridges, then work up in 3 or 4 easy sets.', [['Barbell deadlift', 3, 3, 5], ['Paused squat', 3, 4, 6], ['Lat pulldown', 3, 8, 10], ['Back extension', 3, 10, 15]], {name: 'Farmer hold', how: 'Two heavy dumbbells, same weight each time. How many seconds?', unit: 'seconds'}, GYM),
   104: W('Press day', 'Press', 'Push', '5 min bike, 10 arm circles each way, then work up from the empty bar in 3 easy sets.', [['Barbell overhead press', 4, 4, 6], ['Barbell row', 4, 6, 8], ['Dumbbell bench press', 3, 8, 10], ['Face pull', 3, 12, 15], ['Dumbbell curl', 3, 10, 12]], {name: 'Dead hang', how: 'One try, hanging from a bar. How many seconds?', unit: 'seconds'}, GYM),
   // Strong over 60
+  131: W('Brisk walk', 'Walk', 'Cardio', 'Walk easily for 5 minutes.', [['Brisk walk', 1, 300, 300]], {name: 'Walk distance', how: 'How far did you go in total? Leave it empty if you are not sure.', unit: 'miles'}, 600),
+  132: W('Walker strength', 'Strong', 'Legs', 'March in place for 2 minutes.', [['Chair stand', 2, 8, 12], ['Wall push-ups', 2, 8, 15], ['Heel raises', 2, 10, 15], ['Glute bridge', 2, 8, 12], ['Band or towel pull-apart', 2, 10, 15], ['Bird dog', 2, 5, 8]], {name: 'Chair stands, 30 seconds', time: 30, how: 'Arms crossed, a sturdy chair against a wall. How many full stands in 30 seconds?', unit: 'stands'}, HOME),
+  141: W('Seated whole body', 'Seated', 'Full body', 'Sit tall. Roll your shoulders for 1 minute, then punch slowly for 1 minute.', [['Seated punches', 3, 20, 40], ['Band row, seated', 2, 10, 15], ['Light overhead press', 2, 8, 12], ['Seated march', 2, 10, 20], ['Seated lean back', 2, 6, 10], ['Seated twist', 1, 5, 5]], {name: 'Seated punches, 1 minute', time: 60, how: 'Sit tall. How many punches in one minute, both arms together?', unit: 'punches'}, HOME),
+  142: W('Seated upper body', 'Upper', 'Push', 'Sit tall. Slow arm circles for 1 minute each way.', [['Chest squeeze', 3, 10, 20], ['Band row, seated', 3, 10, 15], ['Light overhead press', 2, 8, 12], ['Light dumbbell curl', 2, 10, 12], ['Arm circles', 2, 20, 40], ['Side reach', 1, 5, 5]], {name: 'Seated punches, 1 minute', time: 60, how: 'Sit tall. How many punches in one minute, both arms together?', unit: 'punches'}, HOME),
+  143: W('Seated cardio', 'Cardio', 'Cardio', 'Sit tall. Breathe and roll your shoulders for 2 minutes.', [['Seated punches', 4, 30, 60], ['Seated march', 3, 10, 20], ['Arm circles', 3, 20, 40], ['Seated knee extension', 2, 8, 12], ['Seated twist', 1, 5, 5]], {name: 'Seated punches, 1 minute', time: 60, how: 'Sit tall. How many punches in one minute, both arms together?', unit: 'punches'}, HOME),
   111: W('Legs and balance', 'Legs', 'Legs', 'March in place for 2 minutes, holding a counter if you need it.', [['Chair stand', 3, 8, 12], ['Heel raises', 3, 10, 15], ['Side leg raise with support', 2, 8, 12], ['Single-leg stand', 3, 10, 30], ['Heel-to-toe walk', 3, 10, 20]], {name: 'Chair stands, 30 seconds', time: 30, how: 'Arms crossed, a sturdy chair against a wall. How many full stands in 30 seconds?', unit: 'stands'}, HOME),
   112: W('Upper body and posture', 'Upper', 'Push', 'March in place for 2 minutes and roll your shoulders.', [['Wall push-ups', 3, 8, 15], ['Band or towel pull-apart', 3, 10, 15], ['Light overhead press', 2, 8, 12], ['Light dumbbell curl', 2, 10, 12], ['Bird dog', 2, 5, 8]], secs('Single-leg balance', 'Next to a counter. Both sides, log the shorter one.'), HOME),
   113: W('Whole body and steps', 'Full', 'Full body', 'Walk for 5 minutes, indoors or out.', [['Step-ups on a stair', 2, 8, 12], ['Wall push-ups', 2, 8, 15], ['Glute bridge', 2, 8, 12], ['Single-leg stand', 3, 10, 30], ['Heel raises', 2, 10, 15]], {name: 'Chair stands, 30 seconds', time: 30, how: 'Arms crossed, a sturdy chair against a wall. How many full stands in 30 seconds?', unit: 'stands'}, HOME),
@@ -161,7 +178,7 @@ const EXTRA = {
 /* ---------- putting it together ---------- */
 for (const x of Object.values(PLAN).flatMap(p => p.ex)) MOVES[x.name] ||= [x.rest, x.step, x.type, x.muscle, x.times, x.how, x.swap];
 [['Leg strength', 'Legs', 0], ['Push strength', 'Push', 1], ['Speed and core', 'Speed', 2], ['Power legs', 'Power', 0], ['Pull strength', 'Pull', 3], ['Athlete day', 'Full', 4]].forEach(([, nick, ring], i) => Object.assign(PLAN[i + 1], {nick, ring, base: GYM}));
-for (const [w, p] of Object.entries(EXTRA)) PLAN[w] = {...p, ex: p.ex.map(([name, sets, lo, hi]) => { const [rest, step, type, muscle, times, how, swap] = MOVES[name]; return {name, sets, lo, hi, rest, step, type, how, swap, times, muscle, ...(name === 'Run intervals' && {steps: RUN_STEPS})}; })};
+for (const [w, p] of Object.entries(EXTRA)) PLAN[w] = {...p, ex: p.ex.map(([name, sets, lo, hi]) => { const [rest, step, type, muscle, times, how, swap] = MOVES[name]; return {name, sets, lo, hi, rest, step, type, how, swap, times, muscle, ...(name === 'Run intervals' && {steps: RUN_STEPS}), ...(name === 'Brisk walk' && {steps: WALK_STEPS})}; })};
 GROUPS.push('Balance', 'Mobility');
 
 /* who: one line. week: which workouts for each number of days. why: the research behind it, in plain words. */
@@ -176,10 +193,12 @@ const PLANS = {
   baby: {name: 'After a baby', place: 'home', gentle: true, who: 'You had a baby and want to ease back in.', about: 'Breathing, core, hips and easy walks.', w: [51, 52], week: {2: [51, 52], 3: [51, 52, 51], 4: [51, 52, 51, 52]}, days: 3, note: 'Ask your doctor or midwife before you start, especially after a C-section or a hard birth. Stop and call them if you have bleeding, pain, dizziness or leaking.', why: 'You start with breathing and gentle core work, then build up slowly.'},
   home: {name: 'No equipment', place: 'home', who: 'You train at home and own nothing.', about: 'Push-ups, legs, core and cardio.', w: [81, 82, 83], week: {3: [81, 82, 83], 4: [81, 82, 83, 82], 5: [81, 82, 83, 81, 82]}, days: 4, why: 'In small studies, hard push-ups built chest muscle about as well as light bench pressing.'},
   run: {name: 'First 5K', place: 'any', who: 'You want to run 30 minutes without stopping.', about: 'Run and walk intervals that build up, plus strength.', w: [71, 72], week: {3: [71, 72, 71], 4: [71, 72, 71, 71], 5: [71, 72, 71, 72, 71]}, days: 4, why: 'It follows the run and walk idea behind Couch to 5K. You move up after 3 finished runs.'},
+  walk: {name: 'Walking', place: 'any', gentle: true, who: 'You want to start with something you already know how to do.', about: 'Brisk walks that grow from 5 to 30 minutes, plus easy strength.', w: [131, 132], week: {3: [131, 132, 131], 4: [131, 132, 131, 131], 5: [131, 132, 131, 132, 131], 6: [131, 132, 131, 131, 132, 131]}, days: 5, why: 'You move up after 3 finished walks. In a 2025 review, most of the benefit of walking was reached around 7,000 steps a day, not 10,000.'},
+  seated: {name: 'Seated', place: 'home', gentle: true, who: "You use a wheelchair, or standing exercise doesn't work for you right now.", about: 'Everything from a chair. A band and two light weights or water bottles help.', w: [141, 142, 143], week: {2: [141, 142], 3: [141, 143, 142], 4: [141, 143, 142, 143], 5: [141, 143, 142, 143, 141]}, days: 3, note: 'Use a sturdy chair without wheels, or lock your brakes. If you have a health condition, ask your doctor or physical therapist which moves suit you. Swap any move that needs your legs.', why: 'The weekly goals are the same for adults with disabilities who are able: 2 strength days and 150 active minutes, built up slowly.'},
   older: {name: 'Strong over 60', place: 'home', gentle: true, who: 'You want strong legs and good balance.', about: 'A chair, a counter and light weights.', w: [111, 112, 113], week: {2: [111, 112], 3: [111, 112, 113], 4: [111, 112, 113, 111]}, days: 3, note: "Check with your doctor first if you've fallen lately, get dizzy, or have a heart condition. Always train next to something you can grab.", why: 'Leg strength and balance practice together are what fall prevention programs use.'},
   yoga: {name: 'Yoga and mobility', place: 'home', gentle: true, who: 'You feel stiff, sit a lot, or want to slow down.', about: 'Stretches, holds and balance.', w: [121, 122, 123], week: {2: [121, 122], 3: [121, 122, 123], 4: [121, 122, 123, 121], 5: [121, 122, 123, 121, 122], 6: [121, 122, 123, 121, 122, 123]}, days: 4, why: 'Holding stretches 30 to 60 seconds, most days, loosens you up best.'}
 };
-const planOf = w => Object.values(PLANS).find(p => p.w.includes(+w));
+const planOf = w => Object.values(PLANS).find(p => p.w.includes(+w)) || PLAN[w]; // your own workouts know their place too
 /* Spread the workouts over the days you picked. Days run Monday to Sunday. */
 function weekFor(id, days) {
   const p = PLANS[id], n = days.length, have = Object.keys(p.week).map(Number), use = p.week[n] || p.week[Math.min(Math.max(...have), Math.max(Math.min(...have), n))];

@@ -125,10 +125,11 @@ function liftSheet(name) {
   $('#sheet').innerHTML = `<h1>${name}</h1><p class="soft">Estimated max${MAIN[name] ? `, ${MAIN[name]}` : ''}</p>${line({say: `${v} lb now${p.length > 1 ? `, from ${p[0].v} lb` : ''}`, pts: p.map(q => ({d: q.d, v: q.v, tip: `${nice_date(q.d)}: ${q.v} lb, from ${topSet(x, q.s)}`})), head: ['Date', 'Est. max', 'Top set'], rows: p.map(q => [nice_date(q.d), `${q.v} lb`, topSet(x, q.s)]).reverse()})}<button class="btn wide" data-close>Close</button>`;
   $('#sheet').showModal(); $('#sheet').scrollTop = 0;
 }
-const homeCards = () => `<section class="card"><h2>${atGym() ? "Can't make it to the gym?" : 'Quick extras'}</h2>${Object.entries(ROUTINES).map(([id, r]) => `<button class="routine" data-start="${id}"><span class="mins">${routineMins(id)}<small>min</small></span><span><b>${r.name}</b><span class="soft">${r.about}</span></span></button>`).join('')}</section>
+const homeCards = () => `<section class="card"><h2>${atGym() ? "Can't make it to the gym?" : 'Quick extras'}</h2>${Object.entries(ROUTINES).filter(([, r]) => !r.calm).map(([id, r]) => `<button class="routine" data-start="${id}"><span class="mins">${routineMins(id)}<small>min</small></span><span><b>${r.name}</b><span class="soft">${r.about}</span></span></button>`).join('')}</section>
+  <section class="card"><h2>Exercise list</h2><p class="soft">Every exercise in the app, how to do it, and an easier or different option.</p><button class="btn wide" data-library>Look one up</button></section>
   <section class="card"><h2>Did something else?</h2><p class="soft">A walk, basketball, a bike ride. It all counts.</p><form id="extra" class="row"><input id="xm" type="number" inputmode="numeric" min="1" max="600" required placeholder="Minutes" aria-label="Active minutes"><button class="btn main">Add</button></form></section>
   <section class="card"><p class="soft small">Hard is good, sharp pain is not. Stop if something hurts. Ask the gym staff to check your form on new lifts, and see a doctor first if you have an injury or health condition.</p></section>`;
-const trainView = () => `${pageTop(HEAD.move())}<div class="cards">${weekTiles()}<div class="cards one">${lastCard()}${volumeCard()}${gridCard()}${muscleCard()}</div><div class="cards one">${maxCard()}${histCard()}${homeCards()}</div></div>`;
+const trainView = () => `${pageTop(HEAD.move())}<div class="cards">${weekTiles()}<div class="cards one">${ownCard()}${lastCard()}${volumeCard()}${gridCard()}${muscleCard()}</div><div class="cards one">${maxCard()}${histCard()}${homeCards()}</div></div>`;
 
 /* ---------- the Body page ---------- */
 const nights = n => Array.from({length: n}, (_, i) => addDays(today(), i - n + 1));
@@ -152,10 +153,10 @@ function weightCard() {
     <p class="soft small">Weight moves up and down every day, and getting stronger can add some. How you feel and lift matters more.</p><form id="weigh" class="row"><input id="lb" type="number" inputmode="decimal" min="50" max="700" step="0.1" required placeholder="Pounds" aria-label="Weight in pounds"><button class="btn">${S.weight[t] ? 'Update today' : 'Add today'}</button></form>${S.weight[t] ? '<button class="text" data-unweigh>Remove today\'s entry</button>' : ''}</section>`;
 }
 function bodyView() {
-  const week = lastWeek(), mins = week.map(activeMins), sum = mins.reduce((a, b) => a + b, 0), goal = S.setup.days.length, active = activeDays(), run = streak();
+  const week = lastWeek(), mins = week.map(activeMins), sum = mins.reduce((a, b) => a + b, 0), goal = S.setup.days.length, active = activeDays();
   const act = sum ? `<section class="card"><h2>Active minutes, last 7 days</h2><div class="big">${sum}<small>min</small></div>${cols({say: `${active} of ${goal} active days`, items: week.map((d, i) => ({v: mins[i], now: i === 6, x: DAYS[d.getDay()], tip: `${nice_date(d, {weekday: 'long'})}: ${mins[i]} min`})), head: ['Day', 'Minutes'], rows: week.map((d, i) => [nice_date(d, {weekday: 'short', month: 'short', day: 'numeric'}), mins[i]]).reverse()})}</section>` : empty('Active minutes', 'Workouts, walks and stretches add up here.');
-  return `${pageTop(HEAD.body())}<div class="cards"><div class="cards one">${sleepCard()}${feelCard('energy', 'Energy')}${feelCard('sore', 'Soreness')}</div><div class="cards one">${act}
-    <section class="card"><h2>Showing up</h2><div class="stats" style="grid-template-columns:1fr 1fr;margin-top:6px"><div><b>${active} of ${goal}</b><span>active days, last 7</span></div><div><b>${run}</b><span>${run === 1 ? 'day' : 'days'} in a row</span></div></div><p class="soft small" style="margin-top:12px">A day counts with 10 minutes or more. Missing one day is fine. Just try not to miss two in a row.</p></section>${weightCard()}</div></div>`;
+  return `${pageTop(HEAD.body())}<div class="cards"><div class="cards one">${foodCard()}${sleepCard()}${breatheCard()}${feelCard('energy', 'Energy')}${feelCard('sore', 'Soreness')}</div><div class="cards one">${act}
+    <section class="card"><h2>Showing up</h2><div class="stats" style="grid-template-columns:1fr 1fr;margin-top:6px"><div><b>${active} of ${goal}</b><span>active days, last 7</span></div><div><b>${comebacks()}</b><span>${comebacks() === 1 ? 'time' : 'times'} you came back</span></div></div><p class="soft small" style="margin-top:12px">A day counts with 10 minutes or more. Coming back counts when you move again after more than ${AWAY} days off.</p></section>${weightCard()}</div></div>`;
 }
 
 document.addEventListener('click', e => {

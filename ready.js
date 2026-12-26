@@ -74,28 +74,22 @@ function missionCard(items, log, r) {
   const day = today().getDay(), g = items.find(i => i.gym), find = re => items.find(i => re.test(i.title));
   const link = (i, text) => i ? box(log.done[i.id], `data-tick="${i.id}"`, text) : '';
   const bed = find(/^lights out/i);
-  const habit = S.habit ? box(log.habit, 'data-habit="tick"', S.habit, '<button class="text" data-habit="edit">Change</button>') : '<li><button class="btn wide" data-habit="edit" style="margin:6px 0">Pick one daily habit</button></li>';
+  const habit = habitRows(log);
   if (!g) {
     const set = S.setup.fixed.map(f => items.find(i => i.title === f.title)).filter(Boolean).sort((a, b) => order(a.t) - order(b.t)), w = find(/walk/i), p = find(/pack your bag/i), next = workoutOn((day + 1) % 7);
     return `<section class="card"><h2>Today's mission</h2><div class="title">${set.some(i => /church/i.test(i.title)) ? 'Rest, church and people' : 'Recover and move a little'}</div>
       <ul class="checks">${set.map(i => link(i, `${i.title}, ${clock(i.t)}`)).join('')}${link(w, 'Easy walk')}${next ? link(p, `Pack for ${PLAN[next].name}`) : ''}${link(bed, bed && `In bed by ${clock(bed.t)}`)}${habit}</ul></section>`;
   }
-  const p = PLAN[g.gym], ex = exOf(g.gym), done = log.done[g.id], going = S.active?.day === g.gym, light = !done && r?.word === 'Easy' && weekNo() !== 3, easy = going ? S.active.easy : light || weekNo() === 3;
+  const p = PLAN[g.gym], ex = exOf(g.gym), done = log.done[g.id], going = S.active?.day === g.gym, back = !done && longBreak(), light = !done && (r?.word === 'Easy' || back) && weekNo() !== 3, easy = going ? S.active.easy : light || weekNo() === 3;
   const h = S.hist.findLast(h => h.day === g.gym && h.date === key(today()));
   const lift = x => { const t = target(x, easy), u = UNITS[x.type]; return `<li><b>${x.name}<small>${many(setsOf(x, easy), 'set')} of ${amount(x).replace(' reps', '')}</small></b><span>${!u[0] ? '' : t === '' ? 'Find it today' : `<strong>${t}</strong> ${u[0]}`}</span></li>`; };
+  if (log.skip && !done && !going) return `<section class="card"><h2>Today's mission</h2>${skippedCard(g, log)}<ul class="checks">${link(bed, bed && `In bed by ${clock(bed.t)}`)}${habit}</ul></section>`;
   const start = (cls, text, l) => `<button class="btn ${cls} wide" data-gym="${g.gym}" data-for="${g.id}" ${l ? 'data-light' : ''}>${text}</button>`;
-  return `<section class="card"><h2>Today's mission</h2><div class="title">${p.name}</div><p class="soft">${done ? (h ? `Done in ${h.mins} min, ${Object.values(h.sets).flat().length} sets logged.` : 'Done.') : `${clock(g.t)}, about ${gymMins(g.gym)} min. ${light ? 'Lighter version for today.' : `Week ${weekNo() + 1}: ${weekInfo().name.toLowerCase()}.`}`}</p>
+  return `<section class="card"><h2>Today's mission</h2><div class="title">${p.name}</div><p class="soft">${done ? (h ? `Done in ${h.mins} min, ${Object.values(h.sets).flat().length} sets logged.` : 'Done.') : `${clock(g.t)}, about ${gymMins(g.gym)} min. ${light ? back ? 'Lighter, since you had a break.' : 'Lighter version for today.' : `Week ${weekNo() + 1}: ${weekInfo().name.toLowerCase()}.`}`}</p>
     ${done ? '' : `<ul class="plain lifts">${ex.slice(0, 3).map(lift).join('')}</ul><button class="text" data-preview="${g.gym}">See ${ex.length > 1 ? `all ${ex.length} exercises` : 'the workout'}</button>
-    ${going ? start('main', 'Continue workout') : light ? start('main', 'Start lighter workout', 1) + start('', 'Do the full workout') : start('main', 'Start workout')}`}
+    ${going ? start('main', 'Continue workout') : light ? start('main', 'Start lighter workout', 1) + start('', 'Do the full workout') : start('main', 'Start workout')}<button class="text wideline" data-hard="">Hard day? Shrink it, move it or skip it</button>`}
     <ul class="checks">${link(g, `${p.name} workout`)}${link(bed, bed && `In bed by ${clock(bed.t)}`)}${habit}</ul></section>`;
 }
-const HABITS = ['Drink 8 glasses of water', 'Read my Bible', 'Read for 10 minutes', 'No phone in bed', 'Eat protein at every meal'];
-function habitSheet() {
-  $('#sheet').innerHTML = `<form id="habit"><h1>One daily habit</h1><p class="soft">Keep it small enough to do on your worst day.</p>${HABITS.map(h => `<button type="button" class="btn wide" data-pickhabit="${h}">${h}</button>`).join('')}
-    <label for="h-text">Or write your own</label><input id="h-text" maxlength="40" value="${esc(HABITS.includes(S.habit) ? '' : S.habit)}"><button class="btn main wide">Save</button><button type="button" class="btn wide" data-close>Cancel</button></form>`;
-  $('#sheet').showModal();
-}
-function setHabit(h) { if (h !== S.habit) delete logFor(today()).habit; S.habit = h; save(); $('#sheet').close(); render(); }
 
 /* ---------- schedule: now and next first ---------- */
 let showAll = false;
@@ -124,9 +118,9 @@ function todayView() {
   const t = today(), d = picked || t, isToday = key(d) === key(t), items = itemsFor(d), log = peek(d), mon = monday(t), r = readiness(d), gym = items.find(i => i.gym);
   const strip = `<div class="card strip full">${[0,1,2,3,4,5,6].map(n => { const x = addDays(mon, n); return `<button data-date="${n}" aria-pressed="${key(x) === key(d)}" ${key(x) > key(t) ? 'disabled' : ''}>${DAYS[x.getDay()]}<b>${x.getDate()}</b><i class="${activeMins(x) ? 'on' : ''}"></i></button>`; }).join('')}</div>`;
   const left = items.filter(i => !log.done[i.id]).length;
-  if (!isToday) return `${pageTop(`${items.length - left} of ${items.length} done.`, d)}<div class="cards">${strip}<section class="card"><h2>That day</h2><div class="stats" style="margin-top:6px"><div><b>${activeMins(d)}</b><span>active min</span></div>${r ? `<div><b>${r.score}</b><span>${r.word}</span></div><div><b>${hrs(checkOf(d).sleep)}</b><span>sleep</span></div>` : ''}</div>${r ? '' : '<p class="soft" style="margin-top:12px">No check-in that day.</p>'}</section>${scheduleCard(items, log, d, false)}</div>`;
+  if (!isToday) return `${pageTop(`${items.length - left} of ${items.length} done.`, d)}<div class="cards">${strip}<section class="card"><h2>That day</h2><div class="stats" style="margin-top:6px"><div><b>${activeMins(d)}</b><span>active min</span></div>${r ? `<div><b>${r.score}</b><span>${r.word}</span></div><div><b>${hrs(checkOf(d).sleep)}</b><span>sleep</span></div>` : ''}</div>${r ? '' : '<p class="soft" style="margin-top:12px">No check-in that day.</p>'}${log.note ? `<p style="margin-top:12px">${esc(log.note)}</p>` : ''}</section>${scheduleCard(items, log, d, false)}</div>`;
   const ask = draft || (!r && canCheck());
-  return `${pageTop(HEAD.today())}<div class="cards">${strip}<div class="cards one">${ask ? checkCard() : r ? readyCard(r, gym, gym && log.done[gym.id]) : '<section class="card"><h2>Readiness</h2><p class="soft">Check in tomorrow morning to get your score. It takes about 10 seconds.</p></section>'}</div><div class="cards one">${S.active && S.active.day !== gym?.gym ? `<section class="card"><h2>Workout in progress</h2><div class="title">${PLAN[S.active.day].name}</div><button class="btn main wide" data-gym="${S.active.day}">Continue workout</button></section>` : ''}${missionCard(items, log, r)}${scheduleCard(items, log, d, true)}</div></div>`;
+  return `${pageTop(HEAD.today())}<div class="cards">${strip}<div class="cards one">${daysOff() >= AWAY ? nudgeCard() : ''}${ask ? checkCard() : r ? readyCard(r, gym, gym && log.done[gym.id]) : '<section class="card"><h2>Readiness</h2><p class="soft">Check in tomorrow morning to get your score. It takes about 10 seconds.</p></section>'}</div><div class="cards one">${S.active && S.active.day !== gym?.gym ? `<section class="card"><h2>Workout in progress</h2><div class="title">${PLAN[S.active.day].name}</div><button class="btn main wide" data-gym="${S.active.day}">Continue workout</button></section>` : ''}${missionCard(items, log, r)}${daysOff() >= AWAY ? '' : nudgeCard()}${scheduleCard(items, log, d, true)}</div></div>`;
 }
 
 document.addEventListener('click', e => {
@@ -140,8 +134,4 @@ document.addEventListener('click', e => {
   }
   else if ('recheck' in d) { draft = {...checkOf(today())}; render(); }
   else if ('all' in d) { showAll = !showAll; render(); }
-  else if (d.habit === 'edit') habitSheet();
-  else if (d.habit === 'tick') { const l = logFor(today()); if (l.habit) delete l.habit; else l.habit = 1; save(); render(); }
-  else if (d.pickhabit) setHabit(d.pickhabit);
 });
-document.addEventListener('submit', e => { if (e.target.id === 'habit') { const v = $('#h-text').value.trim(); if (v) setHabit(v); else toast('Pick one or write your own'); } });

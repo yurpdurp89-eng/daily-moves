@@ -27,9 +27,14 @@ const ROUTINES = {
   evening: {name: 'Evening stretch', about: 'Slow, on the floor', work: 45, rest: 5, rounds: 1, moves: [
     ["Child's pose", 'Knees wide, arms forward, slow breaths.'], ['Cat and cow', 'On all fours, arch and round your back.'],
     ['Hip stretch, left', 'Left knee forward, sink your hips gently.'], ['Hip stretch, right', 'Same thing, other side.'],
-    ['Lying twist', 'Knees to one side, then the other halfway.'], ['Lie still', 'Long breath out, let everything go heavy.']]}
+    ['Lying twist', 'Knees to one side, then the other halfway.'], ['Lie still', 'Long breath out, let everything go heavy.']]},
+  five: {name: '5 minutes', about: 'For days when that is all you have', star: true, work: 40, rest: 10, rounds: 1, moves: [
+    ['March in place', 'Easy. Swing your arms.'], ['Chair squats', 'Tap the seat and stand up.'], ['Counter push-ups', 'Hands on a counter or a wall.'],
+    ['Standing knee lifts', 'Tall back, one knee at a time.'], ['Step back lunges', 'Small steps. Hold a chair if you like.'], ['March again', 'A bit faster this time. Last one.']]},
+  breathe: {name: 'Slow breathing', about: 'In for 4, out for 6', calm: true, rounds: 1, moves: [['Breathe in', 'Through your nose, into your belly.'], ['Breathe out', 'Slowly, like through a straw.']]}
 };
 function steps(id) {
+  if (ROUTINES[id].calm) return [{name: 'Get comfortable', cue: 'Drop your shoulders.', s: 5, rest: true}, ...Array.from({length: 18}, () => ROUTINES[id].moves.map(([name, cue], i) => ({name, cue, s: i ? 6 : 4, in: !i}))).flat()];
   const r = ROUTINES[id], easy = S.setup.level === 'easy' && r.rounds > 1;
   const work = easy ? 25 : r.work, rest = easy ? 30 : r.rest, out = [{name: 'Get ready', cue: 'First: ' + r.moves[0][0], s: 5, rest: true}];
   const all = Array.from({length: r.rounds}, () => r.moves).flat();
@@ -48,7 +53,7 @@ const VERSION = 2, SETUP = {wake: 420, bed: 1350, at: 1020, sat: 600, days: [1, 
 /* Schedules made before there were plans: the athlete plan at Planet Fitness, with church and youth group on Sunday. */
 const upgrade = s => s.plan ? s : {...SETUP, ...s, level: 'regular', plan: 'athlete', days: [1, 2, 3, 4, 5, 6], week: weekFor('athlete', [1, 2, 3, 4, 5, 6]), gym: 'Planet Fitness',
   fixed: [{title: 'Church', days: [0], t: 540, mins: 90, go: 25}, {title: 'Youth group', days: [0], t: 1020, mins: 120, go: 25}]};
-const BLANK = () => ({setup: SETUP, items: [], log: {}, hist: [], active: null, check: {}, weight: {}, habit: '', start: '', goal: null, wins: [], home: [], name: '', backup: null, apps: [], nums: {}, ready: false});
+const BLANK = () => ({setup: SETUP, items: [], log: {}, hist: [], active: null, check: {}, weight: {}, habit: '', habits: [], own: [], why: '', ifs: {}, shifts: [], reviews: {}, path: {}, hush: {}, start: '', goal: null, wins: [], home: [], name: '', backup: null, apps: [], nums: {}, ready: false});
 let S = BLANK();
 try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY)) || {}); } catch {}
 if (S.v !== VERSION) { S.ready = false; S.setup = {...SETUP}; }
@@ -63,7 +68,11 @@ const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - daySta
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const key = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, 0)}-${String(d.getDate()).padStart(2, 0)}`;
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
-const itemsFor = d => S.items.filter(i => i.days.includes(d.getDay())).sort((a, b) => order(a.t) - order(b.t));
+/* A shift moves one item to another day or time, just once. */
+function itemsFor(d) {
+  const k = key(d), sh = S.shifts.filter(s => s.from === k || s.to === k);
+  return S.items.flatMap(i => { const s = sh.find(s => s.id === i.id); return s ? (s.to === k ? [{...i, t: s.t}] : []) : i.days.includes(d.getDay()) ? [i] : []; }).sort((a, b) => order(a.t) - order(b.t));
+}
 const peek = d => S.log[key(d)] || {done: {}, mins: {}};
 const logFor = d => S.log[key(d)] ||= {done: {}, mins: {}};
 const activeMins = d => Object.values(peek(d).mins).reduce((a, b) => a + b, 0);
@@ -119,7 +128,7 @@ function buildPlan() {
     add(bed, 'Lights out', 'rest', 10);
   }
   if (!S.start) { const t = today(); S.start = key(t.getDay() === 1 ? t : addDays(monday(t), 7)); }
-  S.items = list; S.ready = true; S.v = VERSION; save(); return shifted;
+  S.items = list; S.shifts = []; S.ready = true; S.v = VERSION; save(); return shifted;
 }
 
 /* ---------- screens ---------- */
@@ -154,10 +163,12 @@ const HEAD = {
     const ahead = t => items.find(i => i.title === t && !done[i.id] && order(i.t) + i.mins > now);
     const r = readiness();
     if (S.active) return `${PLAN[S.active.day].name} is waiting for you.`;
+    if (daysOff() >= AWAY && now < order(S.setup.bed) - 60) return `Good to see you${S.name ? `, ${S.name}` : ''}.`;
     if (items.length && items.every(i => done[i.id])) return 'Everything is done. Enjoy it.';
     if (now >= order(S.setup.bed) - 60) return `Wind down. Up at ${clock(S.setup.wake)}.`;
     if (!r && now < order(720)) return 'Good morning. How do you feel?';
-    if (!g) { const f = S.setup.fixed.filter(f => f.days.includes(day)).map(f => ahead(f.title)).filter(Boolean).sort((a, b) => order(a.t) - order(b.t))[0], w = workoutOn((day + 1) % 7); return f ? `${f.title} at ${clock(f.t)}. ${order(f.t) < order(720) ? 'Rest is the workout.' : 'Keep it easy.'}` : w ? `Rest up. ${PLAN[w].name} tomorrow.` : 'Rest day. Move a little anyway.'; }
+    if (!g) { const f = S.setup.fixed.filter(f => f.days.includes(day)).map(f => ahead(f.title)).filter(Boolean).sort((a, b) => order(a.t) - order(b.t))[0], w = workoutOn((day + 1) % 7); return f ? `${f.title} at ${clock(f.t)}. ${order(f.t) < order(720) ? 'No workout today.' : 'Keep it easy.'}` : w ? `Rest up. ${PLAN[w].name} tomorrow.` : 'Rest day. Move a little anyway.'; }
+    if (peek(d).skip && !done[g.id]) return peek(d).skip === 'sick' ? 'Get well soon.' : 'Rest today. That is allowed.';
     if (g && done[g.id]) return `${p.name} is done. Eat and recover.`;
     if (now > order(g.t) + g.mins) return `${p.name} is still open.`;
     if (r?.word === 'Easy' && weekNo() !== 3) return `${p.name}, but go lighter today.`;
@@ -225,14 +236,14 @@ function beep(f = 660, len = .15) {
 async function wake() { try { lock = await navigator.wakeLock.request('screen'); if (!P && $('#gym').hidden) lock.release(); } catch {} }
 function initAudio() { try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch {} }
 function start(id, forId) {
-  initAudio();
+  initAudio(); if ($('#sheet').open) $('#sheet').close();
   const list = steps(id);
   P = {id, forId, list, i: 0, left: list[0].s * 1000, last: performance.now(), paused: false, moved: 0, shown: 0};
   P.timer = setInterval(tick, 200); wake(); drawPlayer();
 }
 function drawPlayer() {
-  const s = P.list[P.i], el = $('#player'); el.hidden = false; document.body.classList.add('lock'); el.className = s.rest ? '' : 'work';
-  el.innerHTML = `<div class="prog"><i style="width:${P.i / P.list.length * 100}%"></i></div><div class="mid"><div class="clock">${Math.ceil(P.left / 1000)}</div><h1>${s.name}</h1><p>${s.cue}</p></div><div class="row"><button class="btn" data-p="end">End</button><button class="btn" data-p="pause">${P.paused ? 'Resume' : 'Pause'}</button><button class="btn" data-p="skip">Skip</button></div>`;
+  const s = P.list[P.i], el = $('#player'); el.hidden = false; document.body.classList.add('lock'); const calm = ROUTINES[P.id].calm; el.className = calm ? 'calm' : s.rest ? '' : 'work';
+  el.innerHTML = `<div class="prog"><i style="width:${P.i / P.list.length * 100}%"></i></div><div class="mid">${calm ? `<span class="lung ${s.rest ? '' : s.in ? 'in' : 'out'} ${P.paused ? 'still' : ''}" style="--s:${s.s}s" aria-hidden="true"></span>` : ''}<div class="clock">${Math.ceil(P.left / 1000)}</div><h1>${s.name}</h1><p>${s.cue}</p></div><div class="row"><button class="btn" data-p="end">End</button><button class="btn" data-p="pause">${P.paused ? 'Resume' : 'Pause'}</button><button class="btn" data-p="skip">Skip</button></div>`;
 }
 function tick() {
   const n = performance.now(), dt = n - P.last; P.last = n;
@@ -240,20 +251,20 @@ function tick() {
   P.left -= dt; P.moved += dt;
   if (P.left <= 0) return nextStep();
   const c = Math.ceil(P.left / 1000);
-  if (c !== P.shown) { P.shown = c; $('#player .clock').textContent = c; if (c <= 3) beep(520, .1); }
+  if (c !== P.shown) { P.shown = c; $('#player .clock').textContent = c; if (c <= 3 && !ROUTINES[P.id].calm) beep(520, .1); }
 }
 function nextStep() {
   if (++P.i >= P.list.length) return finish(true);
-  P.left = P.list[P.i].s * 1000; P.last = performance.now(); beep(880, .3); navigator.vibrate?.(120); drawPlayer();
+  P.left = P.list[P.i].s * 1000; P.last = performance.now(); if (ROUTINES[P.id].calm) beep(P.list[P.i].in ? 262 : 196, .5); else { beep(880, .3); navigator.vibrate?.(120); } drawPlayer();
 }
 function finish(full) {
   const {id, forId, moved, timer} = P, m = Math.round(moved / 60000); clearInterval(timer); P = null; lock?.release().catch(() => {}); $('#player').hidden = true; document.body.classList.remove('lock');
-  const log = logFor(today());
-  if (m) log.mins[full && forId ? forId : 'x' + uid()] = m;
+  const log = logFor(today()), {calm, star, rounds} = ROUTINES[id], back = daysOff() >= AWAY;
+  if (m && !calm) log.mins[full && forId ? forId : 'x' + uid()] = m;
   if (full && forId) log.done[forId] = 1;
-  if (full && ROUTINES[id].rounds > 1) S.home.push({date: key(today()), id, mins: Math.max(1, m)}); // home workouts get a star, stretches don't
+  if (full && (rounds > 1 || star)) S.home.push({date: key(today()), id, mins: Math.max(1, m)}); // home workouts get a star, stretches don't
   save(); if (full) beep(1040, .5);
-  toast(m ? `${ROUTINES[id].name}: ${m} active min added` : 'Ended. Nothing added.'); render();
+  toast(calm ? (full ? 'Three minutes done.' : 'Ended.') : m ? back ? "You're back. That was the hard part." : `${ROUTINES[id].name}: ${m} active min added` : 'Ended. Nothing added.'); render();
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if (P) P.paused = true; }
@@ -294,7 +305,7 @@ document.addEventListener('click', e => {
     save(); render();
   }
   else if (d.preview) preview(d.preview);
-  else if (d.gym) openGym(d.gym, d.for, 'light' in d);
+  else if (d.gym) openGym(d.gym, d.for, 'light' in d, 'short' in d);
   else if (d.start) start(d.start, d.for);
   else if ('edit' in d) openSheet(d.edit);
   else if ('close' in d) $('#sheet').close();

@@ -116,7 +116,7 @@ const FACE = 'daily-moves-face';
 function whoCard() {
   const face = localStorage.getItem(FACE), n = U.stars.length, lb = S.hist.reduce((a, h) => a + moved(h), 0), sets = S.hist.reduce((a, h) => a + setsIn(h).length, 0), recs = S.hist.reduce((a, h) => a + (h.recs?.length || 0), 0), first = U.stars[0];
   return `<section class="card full"><div class="who"><span class="face" ${face ? `style="background-image:url(${face})"` : ''}>${face ? '' : S.name ? esc([...S.name][0].toUpperCase()) : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.500 20c1-4 4-5.500 7.500-5.500s6.500 1.500 7.500 5.500"/></svg>'}</span><div><div class="title">${S.name ? esc(S.name) : 'You'}</div><span class="soft">${first ? `Training since ${nice_date(first.date, {month: 'long', day: 'numeric', year: 'numeric'})}` : 'Your first workout starts the count'}</span></div><button class="text" data-who>${S.name || face ? 'Edit' : 'Add name'}</button></div>
-    <div class="big lbs">${(lb || S.hist.reduce((a, h) => a + h.mins, 0)).toLocaleString()}<small>${lb ? 'lb moved' : 'minutes trained'}</small></div><div class="stats four"><div><b>${n.toLocaleString()}</b><span>${n === 1 ? 'workout' : 'workouts'}</span></div><div><b>${sets.toLocaleString()}</b><span>${sets === 1 ? 'set' : 'sets'}</span></div><div><b>${recs}</b><span>${recs === 1 ? 'record' : 'records'}</span></div><div><b>${streak()}</b><span>${streak() === 1 ? 'day' : 'days'} in a row</span></div></div></section>`;
+    <div class="big lbs">${(lb || S.hist.reduce((a, h) => a + h.mins, 0)).toLocaleString()}<small>${lb ? 'lb moved' : 'minutes trained'}</small></div><div class="stats four"><div><b>${n.toLocaleString()}</b><span>${n === 1 ? 'workout' : 'workouts'}</span></div><div><b>${sets.toLocaleString()}</b><span>${sets === 1 ? 'set' : 'sets'}</span></div><div><b>${recs}</b><span>${recs === 1 ? 'record' : 'records'}</span></div><div><b>${movedDays().length.toLocaleString()}</b><span>active ${movedDays().length === 1 ? 'day' : 'days'}</span></div></div></section>`;
 }
 function whoSheet(name = S.name) {
   const face = localStorage.getItem(FACE);
@@ -132,6 +132,7 @@ async function setFace(file) {
 function meView() {
   const photo = localStorage.getItem('daily-moves-photo'), uni = universeCard();
   return `${pageTop(HEAD.me())}<div class="cards">${whoCard()}${uni}
+    ${thenCard()}${backCard()}
     <section class="card"><h2>Reminders</h2><p class="soft">Puts your schedule in your phone's calendar with an alert for each item, so you get reminded even when this app is closed.</p>
     <button class="btn main wide" data-ics>Add reminders to my calendar</button><p class="soft small" style="margin-top:12px">If you change your schedule later, delete the old calendar events and add them again. Putting them in their own calendar makes that easy.</p></section>
     <section class="card"><h2>Background</h2><p class="soft">${photo ? "You're using your own photo." : 'The mountains follow your day, from sunrise at wake-up to stars at lights out.'}</p><input id="photo" type="file" accept="image/*" hidden><button class="btn wide" data-photo="pick">${photo ? 'Choose a different photo' : 'Use my own photo'}</button>${photo ? '<button class="btn wide" data-photo="clear">Back to the mountains</button>' : ''}</section>
@@ -142,7 +143,7 @@ HEAD.me = () => {
   const all = allStars(), n = all.length, last = all.at(-1), hi = S.name ? `, ${S.name}` : '', gap = last ? -daysTo(last.date) : 0, next = [10, 25, 50, 100, 150, 200, 300, 400, 500, 750, 1000].find(m => m >= n);
   if (!n) return S.name ? `Welcome, ${S.name}. Add your first star.` : 'Log your first workout.';
   if (n === 1) return `One workout in${hi}.`;
-  if (gap >= 5) return `${gap} days since your last star.`;
+  if (gap >= AWAY) return `${many(n, 'star')}, and they all stay lit.`;
   if (last.rec && gap <= 1) return `New record${last.rec > 1 ? 's' : ''}${hi}. Look for the gold star.`;
   if (next === n) return `${n} workouts${hi}. That's a milestone.`;
   if (next && next - n <= 3) return `${many(next - n, 'more workout')} to reach ${next}.`;

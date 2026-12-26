@@ -18,7 +18,7 @@ function setupView() {
       <label for="s-len">Longest workout</label><select id="s-len">${LENGTHS.map(n => `<option value="${n}" ${n === sd.len ? 'selected' : ''}>${n ? `About ${n} minutes` : 'As long as it takes'}</option>`).join('')}</select>
       <label>Experience</label><div class="seg two">${[['easy', 'New to this'], ['regular', "I've trained before"]].map(([k, t]) => `<button type="button" data-level="${k}" aria-pressed="${sd.level === k}">${t}</button>`).join('')}</div>
       ${p.place === 'gym' ? `<label for="s-gym">Which gym? You can skip this</label><input id="s-gym" maxlength="30" placeholder="Planet Fitness" value="${esc(sd.gym)}">` : ''}
-      ${sd.days.length ? `<details class="nums" ${sd.open ? 'open' : ''} id="s-week"><summary>What's on each day</summary><p class="soft">Swap in any workout, even from another plan.</p>${ALL_DAYS.filter(d => sd.days.includes(d)).map(d => `<div class="swap"><label for="w-${d}">${DAYS[d]}</label><select id="w-${d}" data-week="${d}">${Object.values(PLANS).map(q => `<optgroup label="${q.name}">${q.w.map(w => `<option value="${w}" ${w === sd.week[d] ? 'selected' : ''}>${PLAN[w].name}</option>`).join('')}</optgroup>`).join('')}</select></div>`).join('')}</details>` : ''}</div>
+      ${sd.days.length ? `<details class="nums" ${sd.open ? 'open' : ''} id="s-week"><summary>What's on each day</summary><p class="soft">Swap in any workout, even from another plan.</p>${ALL_DAYS.filter(d => sd.days.includes(d)).map(d => `<div class="swap"><label for="w-${d}">${DAYS[d]}</label><select id="w-${d}" data-week="${d}">${myOwn().length ? `<optgroup label="My own">${myOwn().map(o => `<option value="${o.id}" ${o.id === sd.week[d] ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</optgroup>` : ''}${Object.values(PLANS).map(q => `<optgroup label="${q.name}">${q.w.map(w => `<option value="${w}" ${w === sd.week[d] ? 'selected' : ''}>${PLAN[w].name}</option>`).join('')}</optgroup>`).join('')}</select></div>`).join('')}</details>` : ''}</div>
     <div class="card"><h2>Your day</h2><div class="row">${time('wake', 'I get up at', sd.wake)}${time('bed', 'Lights out at', sd.bed)}</div>
       <label class="check"><input id="s-job" type="checkbox" ${sd.work ? 'checked' : ''}> I have work or school at set times</label>
       ${sd.work ? `<div class="row">${time('w-from', 'Starts', sd.work.from)}${time('w-to', 'Ends', sd.work.to)}</div><label>On these days</label>${dayButtons('data-wday', sd.work.days)}` : ''}</div>
@@ -33,11 +33,24 @@ function setupView() {
 }
 const restoreCard = () => `<div class="card" style="margin-top:14px"><h2>Used this app before?</h2><p class="soft">Bring back your schedule and workouts from a backup file.</p>${restoreButton()}</div>`;
 function chooser() {
-  return `<div class="setup"><h1>What fits you?</h1><p class="onsky">Pick a plan to start with. You can change it any time, and you can mix in workouts from other plans.</p>
+  return `<div class="setup"><h1>What fits you?</h1><p class="onsky">Pick a plan to start with. You can change it any time, and you can mix in workouts from other plans.</p><button type="button" class="btn wide helpme" data-quiz>Not sure? Answer 2 questions</button>
     <div class="filters pick" role="group" aria-label="Show">${['All', 'Gym', 'Home', 'Gentle'].map(f => `<button type="button" data-place="${f}" aria-pressed="${f === showPlace}">${f}</button>`).join('')}</div>
     <div class="plans">${Object.entries(PLANS).filter(([, p]) => planFits(p)).map(([id, p]) => `<button type="button" class="card plan ${id === sd.plan ? 'cur' : ''}" data-plan="${id}"><span class="split"><b>${p.name}</b><small>${PLACES[p.place]}, ${p.days} days</small></span><span>${p.who}</span><span class="soft">${p.about}</span></button>`).join('')}</div>
     <p class="soft small onsky">If you're pregnant, injured, or have a health condition, ask your doctor which kind of exercise is right for you first.</p>
     ${S.ready ? '<button type="button" class="btn wide" data-setup="cancel">Cancel</button>' : restoreCard()}</div>`;
+}
+/* Two questions, then two plans that fit. The first one listed is the closest. */
+const WANTS = {
+  health: ['Feel healthier and have energy', {gym: ['start', 'walk'], home: ['walk', 'parent']}], run: ['Run 5K', {gym: ['run'], home: ['run']}], muscle: ['Build muscle', {gym: ['muscle', 'glutes'], home: ['parent', 'home']}], strong: ['Get strong', {gym: ['strong', 'start'], home: ['parent', 'home']}],
+  sport: ['Get better at my sport', {gym: ['athlete', 'strong'], home: ['home', 'run']}], stiff: ['Move better, feel less stiff', {gym: ['yoga', 'start'], home: ['yoga', 'pilates']}], core: ['A strong core and good posture', {gym: ['pilates', 'start'], home: ['pilates', 'yoga']}],
+  balance: ['Stay steady on my feet as I get older', {gym: ['older', 'start'], home: ['older', 'yoga']}], seat: ['Exercise sitting down', {gym: ['seated'], home: ['seated']}], baby: ['Ease back in after a baby', {gym: ['baby', 'pilates'], home: ['baby', 'pilates']}]
+};
+function quizSheet(want, at) {
+  const card = id => { const p = PLANS[id]; return `<button type="button" class="card plan" data-plan="${id}"><span class="split"><b>${p.name}</b><small>${PLACES[p.place]}, ${p.days} days</small></span><span>${p.who}</span><span class="soft">${p.about}</span></button>`; };
+  $('#sheet').innerHTML = !want ? `<h1>What do you want most?</h1><p class="soft">Pick the closest one.</p>${Object.entries(WANTS).map(([k, [t]]) => `<button type="button" class="btn wide" data-want="${k}">${t}</button>`).join('')}<button type="button" class="btn wide" data-close>Cancel</button>`
+    : !at ? `<h1>Where will you train?</h1><p class="soft">Think of a normal week.</p><button type="button" class="btn wide" data-want="${want}" data-where="gym">At a gym</button><button type="button" class="btn wide" data-want="${want}" data-where="home">At home or outside</button><button type="button" class="btn wide" data-quiz>Back</button>`
+    : `<h1>${WANTS[want][1][at].length > 1 ? 'Try one of these' : 'Try this one'}</h1><p class="soft">${WANTS[want][1][at].length > 1 ? 'The first is the closest fit. ' : ''}You can change it later and keep your history.</p><div class="plans">${WANTS[want][1][at].map(card).join('')}</div><button type="button" class="btn wide" data-quiz>Start over</button><button type="button" class="btn wide" data-close>See all plans</button>`;
+  if (!$('#sheet').open) $('#sheet').showModal(); $('#sheet').scrollTop = 0;
 }
 const planCard = () => `<section class="card"><h2>Your plan</h2><div class="title">${myPlan().name}</div><p class="soft">${weekList().map(([d, w]) => `${DAYS[d]} ${PLAN[w].nick.toLowerCase()}`).join(', ') || 'No workouts planned'}.</p><button class="btn main wide" data-setup>Change plan, days or times</button></section>`;
 
@@ -69,14 +82,17 @@ function saveSetup() {
 const redraw = () => { const y = scrollY; render(); scrollTo(0, y); };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if ('setup' in d) { sd = null; choosing = false; tab = d.setup === 'cancel' ? 'me' : 'setup'; render(); scrollTo(0, 0); }
+  if ('setup' in d) { if ($('#sheet').open) $('#sheet').close(); sd = null; choosing = false; tab = d.setup === 'cancel' ? 'me' : 'setup'; render(); scrollTo(0, 0); }
   else if ('choose' in d) { keepSetup(); choosing = true; showPlace = 'All'; render(); scrollTo(0, 0); }
+  else if ('quiz' in d) quizSheet();
+  else if (d.want) quizSheet(d.want, d.where);
   else if (d.place) { showPlace = d.place; redraw(); }
   else if (d.plan) {
+    if ($('#sheet').open) $('#sheet').close();
     if (d.plan !== sd.plan) { const p = PLANS[d.plan]; sd.plan = d.plan; sd.days = {1: [1], 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 6], 5: [1, 2, 3, 5, 6], 6: [1, 2, 3, 4, 5, 6]}[p.days]; sd.week = weekFor(sd.plan, sd.days); }
     choosing = false; render(); scrollTo(0, 0);
   }
-  else if (d.sday) { keepSetup(); sd.days = flip(sd.days, +d.sday); sd.week = weekFor(sd.plan, sd.days); redraw(); $(`[data-sday="${d.sday}"]`).focus(); }
+  else if (d.sday) { keepSetup(); sd.days = flip(sd.days, +d.sday); const mine = Object.entries(sd.week).filter(([x, w]) => PLAN[w]?.own && sd.days.includes(+x)); sd.week = {...weekFor(sd.plan, sd.days), ...Object.fromEntries(mine)}; redraw(); $(`[data-sday="${d.sday}"]`).focus(); }
   else if (d.wday) { keepSetup(); sd.work.days = flip(sd.work.days, +d.wday); redraw(); $(`[data-wday="${d.wday}"]`).focus(); }
   else if (d.level) { keepSetup(); sd.level = d.level; redraw(); }
   else if (d.fday) { keepSetup(); const f = sd.fixed[d.i]; f.days = flip(f.days, +d.fday); redraw(); $(`[data-fday="${d.fday}"][data-i="${d.i}"]`).focus(); }

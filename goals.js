@@ -93,7 +93,7 @@ function blockCard() {
 let allLevels = false;
 function levelCard() {
   const ls = levels(); if (!ls.length) return empty('Level up', 'Log a workout and this shows exactly what each lift needs before the weight goes up.');
-  return `<section class="card"><h2>Level up</h2>${weekNo() === 3 ? '<p class="soft">Recovery week. These wait until next week.</p>' : ''}<ul class="levels">${(allLevels ? ls : ls.slice(0, 5)).map(l => `<li class="${l.up ? 'up' : ''}"><i aria-hidden="true">${l.up ? '▲' : l.rank === 900 ? '▼' : ''}</i><div><b>${l.x.name}</b><span>${l.text}</span></div></li>`).join('')}</ul>${ls.length > 5 ? `<button class="btn wide" data-levels>${allLevels ? 'Show less' : `Show all ${ls.length}`}</button>` : ''}</section>`;
+  return `<section class="card"><h2>Level up</h2>${weekNo() === 3 ? '<p class="soft">Recovery week. These wait until next week.</p>' : ''}<ul class="levels">${(allLevels ? ls : ls.slice(0, 3)).map(l => `<li class="${l.up ? 'up' : ''}"><i aria-hidden="true">${l.up ? '▲' : l.rank === 900 ? '▼' : ''}</i><div><b>${l.x.name}</b><span>${l.text}</span></div></li>`).join('')}</ul>${ls.length > 3 ? `<button class="btn wide" data-levels>${allLevels ? 'Show less' : `Show all ${ls.length}`}</button>` : ''}</section>`;
 }
 /* Challenges in your week and ones you've done, one row for each name. */
 const myFins = keep => { const seen = new Set(); return [...new Set([keep, ...myWorkouts(), ...S.hist.filter(h => h.score).map(h => h.day)].filter(Boolean))].filter(d => !seen.has(PLAN[d].fin.name) && seen.add(PLAN[d].fin.name)); };
@@ -101,15 +101,15 @@ function recordCards() {
   const d8 = d => nice_date(d, {month: 'short', day: 'numeric', ...(day(d).getFullYear() !== today().getFullYear() && {year: 'numeric'})}), fins = myFins().map(d => [d, finBest(d)]), when = d => weekList().find(([, w]) => w === d);
   const lifts = myLifts(), groups = [...new Set(lifts.map(x => x.day))].map(d => [d, lifts.filter(x => x.day === d).map(x => [x, liftBest(x)]).filter(([, b]) => b)]).filter(([, l]) => l.length);
   return `<section class="card"><h2>Challenge records</h2><ul class="plain recs">${fins.map(([d, b]) => `<li><b>${PLAN[d].fin.name}<small>${b ? d8(b.d) : `${when(d) ? `${DAYS[when(d)[0]]}, not` : 'Not'} tried yet`}</small></b><span>${b ? `<strong>${near(b.v)}</strong> ${PLAN[d].fin.unit}` : '–'}</span></li>`).join('')}</ul></section>
-    ${groups.length ? `<section class="card"><h2>Best sets</h2>${groups.map(([d, l], i) => `<details class="nums group" ${i ? '' : 'open'}><summary>${PLAN[d].name}</summary><ul class="plain recs">${l.map(([x, b]) => { const top = UNITS[x.type][0] ? b.sets.filter(s => s[0] === b.v).sort((a, c) => c[1] - a[1])[0] : [0, b.v]; return `<li><b>${x.name}<small>${d8(b.d)}</small></b><span>${setText(x, top[0], top[1])}</span></li>`; }).join('')}</ul></details>`).join('')}<p class="soft small" style="margin-top:8px">The heaviest weight you did for enough reps to count.</p></section>` : empty('Best sets', 'Your best set on every lift, with the day you did it.')}`;
+    ${groups.length ? `<section class="card"><h2>Best sets</h2>${groups.map(([d, l]) => `<details class="nums group"><summary>${PLAN[d].name}</summary><ul class="plain recs">${l.map(([x, b]) => { const top = UNITS[x.type][0] ? b.sets.filter(s => s[0] === b.v).sort((a, c) => c[1] - a[1])[0] : [0, b.v]; return `<li><b>${x.name}<small>${d8(b.d)}</small></b><span>${setText(x, top[0], top[1])}</span></li>`; }).join('')}</ul></details>`).join('')}<p class="soft small" style="margin-top:8px">The heaviest weight you did for enough reps to count.</p></section>` : empty('Best sets', 'Your best set on every lift, with the day you did it.')}`;
 }
-const goalsView = () => `${pageTop(HEAD.goals())}<div class="cards">${blockCard()}<div class="cards one">${goalCard()}${levelCard()}</div><div class="cards one">${recordCards()}</div></div>`;
+const goalsView = () => `${pageTop(HEAD.goals())}<div class="cards">${pathCard()}<div class="cards one">${whyCard()}${habitCard()}</div><div class="cards one">${goalCard()}${levelCard()}</div>${blockCard()}<div class="cards one">${recordCards()}</div></div>`;
 HEAD.goals = () => {
   const g = S.goal, n = goalNow(), w = weekNo(), ups = levels().filter(l => l.up).length, fins = myFins(), r = fins.filter(best).length;
   if (n?.hit && g.type !== 'date') return 'You reached your goal. Pick the next one.';
   if (g?.type === 'date' && n.left === 0) return `Today is the day. ${g.title}.`;
   if (n?.hit) return 'That date has passed. Pick what is next.';
-  if (n && n.left < 0) return "The date passed. The goal didn't.";
+  if (n && n.left < 0) return 'Your goal date has passed. Pick a new one.';
   if (n && n.left !== null && n.left <= 14) return `${many(n.left, 'day')} until ${g.type === 'date' ? g.title : `your ${n.title.toLowerCase()} goal`}.`;
   if (n && g.type !== 'date' && n.now && n.pct >= .75) return `Almost there. ${near(g.to - n.now)} ${n.unit} to go.`;
   if (w === 3) return 'Recover now. New block next week.';
