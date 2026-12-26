@@ -1,4 +1,15 @@
 'use strict';
+/* Release number. On every publish, change it here, in sw.js and all through index.html.
+   Just after a publish a phone can get the old page with the new code. Stop before anything runs, and load the page again. */
+const RELEASE = '3';
+if (document.documentElement.dataset.v !== RELEASE) {
+  window.stop();
+  let tried = true;
+  try { tried = sessionStorage.getItem('dm-reload') === RELEASE; sessionStorage.setItem('dm-reload', RELEASE); } catch {}
+  if (tried) document.body.innerHTML = '<p style="padding:80px 24px;font:18px/1.5 system-ui;color:#fff;background:#0b1220;margin:0;min-height:100vh">Daily Moves is updating. Your data is safe. Close the app and open it again in 10 minutes.</p>';
+  else fetch('./', {cache: 'reload'}).catch(() => {}).then(() => location.reload());
+  throw new Error('Page and code are from different releases');
+}
 /* The training program. Each exercise: name, sets, low reps, high reps, rest (sec), weight step, type, how, swap.
    Types: lb = weight x reps, bw = reps only, sec = hold for time, run = mph x seconds, carry = weight x seconds. */
 const UNITS = {lb: ['lb', 'reps'], bw: ['', 'reps'], sec: ['', 'sec'], run: ['mph', 'sec'], carry: ['lb', 'sec']};
