@@ -2,12 +2,12 @@
 /* ---------- the training universe ----------
    One star per workout, and nothing else, so there are no background stars.
    Angle = time of year, ring = kind of workout, size = minutes, gold = record day. */
-const RINGS = ['Legs', 'Push', 'Speed', 'Pull', 'Athlete day', 'Home'], RING_OF = {1: 0, 4: 0, 2: 1, 3: 2, 5: 3, 6: 4}, FILTERS = ['All', 'Legs', 'Push', 'Speed', 'Pull', 'Records'];
+const FILTERS = ['All', ...RINGS, 'Records']; // the rings are in plans.js. Home routines share the core ring.
 const TAU = Math.PI * 2, SQUASH = .8;
 const yearAngle = k => { const d = day(k), a = new Date(d.getFullYear(), 0, 1, 12); return Math.round((d - a) / 864e5) / 366 * TAU; };
 function allStars() {
   const y = today().getFullYear();
-  return [...S.hist.map((h, i) => ({id: 'g' + i, i, date: h.date, ring: RING_OF[h.day], mins: h.mins, rec: h.recs?.length || 0, name: PLAN[h.day].name})),
+  return [...S.hist.map((h, i) => ({id: 'g' + i, i, date: h.date, ring: PLAN[h.day].ring, mins: h.mins, rec: h.recs?.length || 0, name: PLAN[h.day].name})),
     ...S.home.map((h, i) => ({id: 'h' + i, date: h.date, ring: 5, mins: h.mins, rec: 0, name: ROUTINES[h.id].name}))]
     .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).map(s => ({...s, a: yearAngle(s.date), old: Math.max(0, y - day(s.date).getFullYear())}));
 }
@@ -116,7 +116,7 @@ const FACE = 'daily-moves-face';
 function whoCard() {
   const face = localStorage.getItem(FACE), n = U.stars.length, lb = S.hist.reduce((a, h) => a + moved(h), 0), sets = S.hist.reduce((a, h) => a + setsIn(h).length, 0), recs = S.hist.reduce((a, h) => a + (h.recs?.length || 0), 0), first = U.stars[0];
   return `<section class="card full"><div class="who"><span class="face" ${face ? `style="background-image:url(${face})"` : ''}>${face ? '' : S.name ? esc([...S.name][0].toUpperCase()) : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.500 20c1-4 4-5.500 7.500-5.500s6.500 1.500 7.500 5.500"/></svg>'}</span><div><div class="title">${S.name ? esc(S.name) : 'You'}</div><span class="soft">${first ? `Training since ${nice_date(first.date, {month: 'long', day: 'numeric', year: 'numeric'})}` : 'Your first workout starts the count'}</span></div><button class="text" data-who>${S.name || face ? 'Edit' : 'Add name'}</button></div>
-    <div class="big lbs">${lb.toLocaleString()}<small>lb moved</small></div><div class="stats four"><div><b>${n.toLocaleString()}</b><span>${n === 1 ? 'workout' : 'workouts'}</span></div><div><b>${sets.toLocaleString()}</b><span>${sets === 1 ? 'set' : 'sets'}</span></div><div><b>${recs}</b><span>${recs === 1 ? 'record' : 'records'}</span></div><div><b>${streak()}</b><span>${streak() === 1 ? 'day' : 'days'} in a row</span></div></div></section>`;
+    <div class="big lbs">${(lb || S.hist.reduce((a, h) => a + h.mins, 0)).toLocaleString()}<small>${lb ? 'lb moved' : 'minutes trained'}</small></div><div class="stats four"><div><b>${n.toLocaleString()}</b><span>${n === 1 ? 'workout' : 'workouts'}</span></div><div><b>${sets.toLocaleString()}</b><span>${sets === 1 ? 'set' : 'sets'}</span></div><div><b>${recs}</b><span>${recs === 1 ? 'record' : 'records'}</span></div><div><b>${streak()}</b><span>${streak() === 1 ? 'day' : 'days'} in a row</span></div></div></section>`;
 }
 function whoSheet(name = S.name) {
   const face = localStorage.getItem(FACE);
@@ -135,7 +135,7 @@ function meView() {
     <section class="card"><h2>Reminders</h2><p class="soft">Puts your schedule in your phone's calendar with an alert for each item, so you get reminded even when this app is closed.</p>
     <button class="btn main wide" data-ics>Add reminders to my calendar</button><p class="soft small" style="margin-top:12px">If you change your schedule later, delete the old calendar events and add them again. Putting them in their own calendar makes that easy.</p></section>
     <section class="card"><h2>Background</h2><p class="soft">${photo ? "You're using your own photo." : 'The mountains follow your day, from sunrise at wake-up to stars at lights out.'}</p><input id="photo" type="file" accept="image/*" hidden><button class="btn wide" data-photo="pick">${photo ? 'Choose a different photo' : 'Use my own photo'}</button>${photo ? '<button class="btn wide" data-photo="clear">Back to the mountains</button>' : ''}</section>
-    <section class="card"><h2>Your routine</h2><p class="soft">Rebuilding replaces your schedule, including your own edits. Your progress stays.</p>${setupForm()}</section>
+    ${planCard()}
     ${dataCard()}</div>`;
 }
 HEAD.me = () => {

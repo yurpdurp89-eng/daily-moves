@@ -6,10 +6,19 @@ const UNDO = 'daily-moves-undo', FORMAT = 1;
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v), list = v => Array.isArray(v) ? v : [];
 const okNum = (v, lo, hi) => typeof v === 'number' && v >= lo && v <= hi, okInt = (v, lo, hi) => okNum(v, lo, hi) && Number.isInteger(v);
 const okDate = v => typeof v === 'string' && /^20\d\d-\d\d-\d\d$/.test(v) && !isNaN(day(v)) && key(day(v)) === v;
-const okId = v => typeof v === 'string' && /^\w{1,40}$/.test(v), text = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+const okWork = v => okInt(v, 1, 9999) && Object.hasOwn(PLAN, v), okId = v => typeof v === 'string' && /^\w{1,40}$/.test(v), text = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
 const okImage = v => typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(v) ? v : null;
 const BIG = 1e6, LIFTS = new Set(allLifts.map(x => x.name)), UNIT = Object.fromEntries([...allLifts.map(x => [x.name, unitOf(x)]), ...Object.values(PLAN).map(p => [p.fin.name, p.fin.unit])]);
 
+const okDays = v => [...new Set(list(v))].filter(x => okInt(x, 0, 6));
+function cleanSetup(s) {
+  const time = v => okInt(v, 0, 1439), base = {wake: s.wake, bed: s.bed, at: s.at, sat: s.sat};
+  if (!Object.hasOwn(PLANS, s.plan)) return upgrade(base);
+  const days = okDays(s.days), week = Object.fromEntries(Object.entries(isObj(s.week) ? s.week : {}).filter(([d, w]) => days.includes(+d) && okWork(w)));
+  return {...SETUP, ...base, plan: s.plan, days, week: {...weekFor(s.plan, days), ...week}, level: s.level === 'easy' ? 'easy' : 'regular', len: LENGTHS.includes(s.len) ? s.len : 0, gym: text(s.gym, 30),
+    work: isObj(s.work) && time(s.work.from) && time(s.work.to) ? {from: s.work.from, to: s.work.to, days: okDays(s.work.days)} : null,
+    fixed: list(s.fixed).filter(f => isObj(f) && text(f.title, 40).trim() && time(f.t) && okInt(f.mins, 5, 600) && okInt(f.go, 0, 180)).slice(0, 10).map(f => ({title: text(f.title, 40), days: okDays(f.days), t: f.t, mins: f.mins, go: f.go}))};
+}
 function clean(d) {
   let skipped = 0;
   const keep = (rows, f) => list(rows).map(r => { const x = isObj(r) ? f(r) : null; if (!x) skipped++; return x; }).filter(Boolean);
@@ -21,21 +30,21 @@ function clean(d) {
     const base = {type: g.type, by: g.by || '', set: g.set};
     if (g.type === 'date') return g.by && text(g.title, 40) ? {...base, title: text(g.title, 40)} : null;
     if (!okNum(g.to, 0, BIG) || !okNum(g.from, 0, BIG) || g.to <= g.from) return null;
-    return g.type === 'lift' && LIFTS.has(g.name) ? {...base, to: g.to, from: g.from, name: g.name} : g.type === 'score' && okInt(g.day, 1, 6) ? {...base, to: g.to, from: g.from, day: g.day} : null;
+    return g.type === 'lift' && LIFTS.has(g.name) ? {...base, to: g.to, from: g.from, name: g.name} : g.type === 'score' && okWork(g.day) ? {...base, to: g.to, from: g.from, day: g.day} : null;
   };
   const active = a => {
-    if (!isObj(a) || !okInt(a.day, 1, 6) || !okDate(a.date) || !okNum(a.start, 0, 1e14)) return null;
-    const n = PLAN[a.day].ex.length, val = v => v === '' || (/^\d{1,6}(\.\d+)?$/.test(v) && ['string', 'number'].includes(typeof v));
-    if (!okInt(a.i, 0, n) || list(a.sets).length !== n || !a.sets.every(l => list(l).length && l.every(o => isObj(o) && val(o.w) && val(o.r)))) return null;
+    if (!isObj(a) || !okWork(a.day) || !okDate(a.date) || !okNum(a.start, 0, 1e14)) return null;
+    const n = list(a.sets).length, val = v => v === '' || (/^\d{1,6}(\.\d+)?$/.test(v) && ['string', 'number'].includes(typeof v));
+    if (!okInt(a.i, 0, n) || !n || n > PLAN[a.day].ex.length || !a.sets.every(l => list(l).length && l.every(o => isObj(o) && val(o.w) && val(o.r)))) return null;
     return {day: a.day, ...(okId(a.forId) && {forId: a.forId}), date: a.date, start: a.start, i: a.i, easy: !!a.easy, score: val(a.score) ? a.score : '', sets: a.sets.map(l => l.map(o => ({w: o.w, r: o.r, ok: !!o.ok}))),
       ...(isObj(a.flash) && {flash: Object.fromEntries(Object.entries(a.flash).filter(([k, v]) => LIFTS.has(k) && okNum(v, 0, BIG)))})};
   };
   const data = {
-    setup: {wake: s.wake, bed: s.bed, at: s.at, sat: s.sat, level: 'regular', days: SETUP.days},
-    items: keep(d.items, i => okId(i.id) && text(i.title, 60).trim() && time(i.t) && okInt(i.mins, 1, 600) && Object.hasOwn(KINDS, i.kind) && list(i.days).every(x => okInt(x, 0, 6)) ? {id: i.id, t: i.t, title: text(i.title, 60), kind: i.kind, mins: i.mins, routine: Object.hasOwn(ROUTINES, i.routine) ? i.routine : '', days: [...new Set(list(i.days))], remind: !!i.remind, ...(okInt(i.gym, 1, 6) && {gym: i.gym})} : null),
+    setup: cleanSetup(s),
+    items: keep(d.items, i => okId(i.id) && text(i.title, 60).trim() && time(i.t) && okInt(i.mins, 1, 600) && Object.hasOwn(KINDS, i.kind) && list(i.days).every(x => okInt(x, 0, 6)) ? {id: i.id, t: i.t, title: text(i.title, 60), kind: i.kind, mins: i.mins, routine: Object.hasOwn(ROUTINES, i.routine) ? i.routine : '', days: [...new Set(list(i.days))], remind: !!i.remind, ...(okWork(i.gym) && {gym: i.gym})} : null),
     log: byKey(d.log, okDate, v => isObj(v) ? {done: byKey(v.done, okId, x => x ? 1 : undefined), mins: byKey(v.mins, okId, x => okNum(x, 0, 1440) ? x : undefined), ...(v.habit && {habit: 1})} : undefined),
     hist: keep(d.hist, h => {
-      if (!okDate(h.date) || !okInt(h.day, 1, 6) || !okNum(h.mins, 0, 1440) || !isObj(h.sets)) return null;
+      if (!okDate(h.date) || !okWork(h.day) || !okNum(h.mins, 0, 1440) || !isObj(h.sets)) return null;
       const sets = byKey(h.sets, k => LIFTS.has(k), l => list(l).length && l.every(p => list(p).length === 2 && p.every(n => okNum(n, 0, BIG))) ? l.map(p => [p[0], p[1]]) : undefined);
       return {date: h.date, day: h.day, easy: !!h.easy, mins: h.mins, score: okNum(h.score, 0, BIG) ? h.score : 0, sets, recs: keep(h.recs || [], r => Object.hasOwn(UNIT, r.name) && okNum(r.old, 0, BIG) && okNum(r.now, 0, BIG) ? {name: r.name, old: r.old, now: r.now, unit: UNIT[r.name]} : null)};
     }),
@@ -45,7 +54,8 @@ function clean(d) {
     habit: text(d.habit, 40), start: okDate(d.start) ? key(monday(day(d.start))) : '', goal: goal(d.goal),
     wins: keep(d.wins, g => { const x = goal(g); return x && okDate(g.done) ? {...x, done: g.done} : null; }),
     home: keep(d.home, h => okDate(h.date) && Object.hasOwn(ROUTINES, h.id) && okNum(h.mins, 0, 1440) ? {date: h.date, id: h.id, mins: h.mins} : null),
-    name: text(d.name, 24), ready: true, v: VERSION, backup: isObj(d.backup) && okDate(d.backup.d) && okInt(d.backup.n, 0, BIG) ? {d: d.backup.d, n: d.backup.n} : null
+    name: text(d.name, 24), ready: true, v: VERSION, backup: isObj(d.backup) && okDate(d.backup.d) && okInt(d.backup.n, 0, BIG) ? {d: d.backup.d, n: d.backup.n} : null,
+    apps: keep(d.apps || [], cleanApp), nums: byKey(d.nums, okDate, cleanNums)
   };
   if (!Array.isArray(d.items) || !Array.isArray(d.hist) || (d.items.length && !data.items.length)) return null;
   if (!data.start) data.start = key(monday(today()));
@@ -93,7 +103,7 @@ function restore() {
   try { localStorage.removeItem(UNDO); put([JSON.stringify(b.data), b.face, b.photo]); }
   catch { put(old); try { if (oldUndo) localStorage.setItem(UNDO, oldUndo); } catch {} return toast('Not enough room, so nothing was changed.'); }
   let kept = false; try { if (undo) { localStorage.setItem(UNDO, undo); kept = true; } } catch {}
-  S = {...BLANK(), ...b.data}; incoming = null; draft = null; picked = null; showAll = false; gd = null; U.sel = null; U.filter = 'All'; tab = 'today';
+  S = {...BLANK(), ...b.data}; incoming = null; draft = null; picked = null; showAll = false; gd = null; U.sel = null; U.filter = 'All'; sd = null; tab = 'today';
   navigator.storage?.persist?.(); $('#sheet').close(); updateScene(true); render(); scrollTo(0, 0); toast(kept ? 'Restored. You can undo it on the Me page.' : 'Your backup is restored');
 }
 const restoreButton = () => '<input id="restore" type="file" accept=".json,application/json,text/plain" hidden><button type="button" class="btn wide" data-restore="pick">Restore from a backup</button>';
@@ -112,4 +122,4 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => { if (e.target.id === 'restore' && e.target.files[0]) { pickBackup(e.target.files[0]); e.target.value = ''; } });
 /* Same app open twice: pick up what the other one saved instead of writing over it. */
-addEventListener('storage', e => { if (e.key === KEY && e.newValue && $('#gym').hidden && !P) { S = {...BLANK(), ...JSON.parse(e.newValue)}; if (checkOf(today())) draft = null; if (!$('#sheet').open) render(); } });
+addEventListener('storage', e => { if (e.key === KEY && e.newValue && $('#gym').hidden && !P) { S = {...BLANK(), ...JSON.parse(e.newValue)}; S.setup = upgrade(S.setup); if (checkOf(today())) draft = null; if (!$('#sheet').open) render(); } });

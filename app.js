@@ -42,15 +42,22 @@ function steps(id) {
 const routineMins = id => Math.round(steps(id).reduce((n, x) => n + x.s, 0) / 60);
 
 /* ---------- saved data ---------- */
-const VERSION = 2, SETUP = {wake: 420, bed: 1350, at: 1020, sat: 600, days: [1, 2, 3, 4, 5, 6], level: 'regular'};
-const BLANK = () => ({setup: SETUP, items: [], log: {}, hist: [], active: null, check: {}, weight: {}, habit: '', start: '', goal: null, wins: [], home: [], name: '', backup: null, ready: false});
+/* setup: plan, days and week (weekday: workout number) say what you train; work and fixed are the things the schedule bends around.
+   level easy = one less set. len = longest workout in minutes, 0 for no limit. */
+const VERSION = 2, SETUP = {wake: 420, bed: 1350, at: 1020, sat: 600, days: [1, 3, 5], level: 'regular', plan: '', week: {}, len: 0, gym: '', work: null, fixed: []};
+/* Schedules made before there were plans: the athlete plan at Planet Fitness, with church and youth group on Sunday. */
+const upgrade = s => s.plan ? s : {...SETUP, ...s, level: 'regular', plan: 'athlete', days: [1, 2, 3, 4, 5, 6], week: weekFor('athlete', [1, 2, 3, 4, 5, 6]), gym: 'Planet Fitness',
+  fixed: [{title: 'Church', days: [0], t: 540, mins: 90, go: 25}, {title: 'Youth group', days: [0], t: 1020, mins: 120, go: 25}]};
+const BLANK = () => ({setup: SETUP, items: [], log: {}, hist: [], active: null, check: {}, weight: {}, habit: '', start: '', goal: null, wins: [], home: [], name: '', backup: null, apps: [], nums: {}, ready: false});
 let S = BLANK();
 try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY)) || {}); } catch {}
-if (S.v !== VERSION) { S.ready = false; S.setup = {...SETUP, ...S.setup, days: SETUP.days, level: 'regular'}; }
+if (S.v !== VERSION) { S.ready = false; S.setup = {...SETUP}; }
+else S.setup = upgrade(S.setup);
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast("Couldn't save. Is private browsing on?"); } }
 
-/* A "day" starts an hour before wake-up (7:30 at the latest, for church), so a 1 AM bedtime still belongs to the evening before. */
-const dayStart = () => Math.max(0, Math.min(S.setup.wake, 450) - 60);
+/* A "day" starts an hour before wake-up (7:30 at the latest, for an early Sunday), so a 1 AM bedtime still belongs to the evening before.
+   People who get up after noon start their day then. */
+const dayStart = () => S.setup.wake > 720 ? S.setup.wake - 60 : Math.max(0, Math.min(S.setup.wake, 450, ...S.setup.fixed.map(f => f.t - 90).filter(t => t > 0)) - 60);
 const order = t => mod(t - dayStart());
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - dayStart()); d.setHours(12, 0, 0, 0); return d; };
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
@@ -61,44 +68,58 @@ const peek = d => S.log[key(d)] || {done: {}, mins: {}};
 const logFor = d => S.log[key(d)] ||= {done: {}, mins: {}};
 const activeMins = d => Object.values(peek(d).mins).reduce((a, b) => a + b, 0);
 
+/* The schedule is the one place that says what you train on a weekday. */
+const workoutOn = dow => S.items.find(i => i.gym && i.days.includes(dow))?.gym;
+const weekList = () => [1, 2, 3, 4, 5, 6, 0].map(d => [d, workoutOn(d)]).filter(([, w]) => w);
+const myWorkouts = () => [...new Set(weekList().map(([, w]) => w))];
+const myPlan = () => PLANS[S.setup.plan] || PLANS.athlete;
+const atGym = () => myPlan().place === 'gym';
+
+/* Builds each day around the things that can't move. Times inside are minutes since you got up. Returns the workouts it had to move. */
 function buildPlan() {
-  const {wake, bed, at, sat} = S.setup, list = [], all = [0, 1, 2, 3, 4, 5, 6];
-  const add = (days, t, title, kind, mins, x = {}) => {
-    const same = list.find(i => i.t === mod(t) && i.title === title);
-    if (same) same.days.push(...days); else list.push({id: uid(), t: mod(t), title, kind, mins, routine: '', days: [...days], remind: true, ...x});
-  };
-  for (const [days, gym] of [[[1, 2, 3, 4, 5], at], [[6], sat]]) {
-    const early = mod(gym - wake) < 120, len = Math.max(...days.map(gymMins)), after = gym + len + 25;
-    const busy = t => mod(t - gym + 40) < len + 65, meal = t => busy(t) ? after : t;
-    add(days, wake, 'Get up, drink water, open the curtains', 'rest', 10);
-    if (early) add(days, wake + 10, 'Banana or toast before training', 'food', 10);
-    else add(days, wake + 10, 'Wake-up stretch', 'move', 4, {routine: 'wake'});
-    add(days, early ? after : wake + 30, 'Breakfast with protein', 'food', 20);
-    const lunch = early ? Math.max(wake + 300, after + 150) : meal(wake + 300);
-    add(days, lunch, 'Lunch with protein', 'food', 30);
-    if (!early) { if (Math.abs(gym - 75 - lunch) > 90 && gym - wake > 180) add(days, gym - 75, 'Snack and water before training', 'food', 10); add(days, gym - 25, 'Pack your bag, head to Planet Fitness', 'task', 25); }
-    days.forEach(d => add([d], gym, PLAN[d].name, 'move', gymMins(d), {gym: d}));
-    add(days, meal(Math.max(wake + 660, lunch + 240)), 'Dinner with protein', 'food', 30);
+  const s = S.setup, list = [], shifted = [], gymName = s.gym || 'the gym';
+  for (const d of [1, 2, 3, 4, 5, 6, 0]) {
+    const fixed = s.fixed.filter(f => f.days.includes(d)), wo = s.week[d], home = !wo || planOf(wo).place !== 'gym';
+    const early = fixed.map(f => mod(s.wake - (f.t - 90))).filter(n => n < 240), up = mod(s.wake - Math.max(0, ...early)); // up sooner for an early event
+    const r = t => mod(t - up), bed = r(s.bed) || 1440;
+    const add = (t, title, kind, mins, x = {}) => {
+      const at = mod(t + up), same = list.find(i => i.t === at && i.title === title && i.gym === x.gym && i.mins === mins);
+      if (same) same.days.push(d); else list.push({id: uid(), t: at, title, kind, mins, routine: '', days: [d], remind: true, ...x});
+    };
+    const hold = fixed.map(f => [r(f.t) - f.go, r(f.t) + f.mins + f.go]), job = s.work?.days.includes(d) ? [[r(s.work.from) - 30, r(s.work.from) + mod(s.work.to - s.work.from) + 20]] : [];
+    const hit = (t, len, all) => all.find(([a, b]) => t < b && t + len > a);
+    const clear = (t, len, all) => { for (let n = 0, h; n < 12 && (h = hit(t, len, all)); n++) t = h[1]; return t; };
+    let gym = null, len = 0, after = 0;
+    if (wo) {
+      const go = home ? 5 : 25, want = r(d % 6 ? s.at : s.sat), busy = [...hold, ...job]; len = gymMins(wo); gym = want;
+      const free = t => t >= 10 && t + len + go <= bed - 30 && !hit(t - go, len + go * 2, busy);
+      if (!free(gym)) for (let n = 15; n < 1440; n += 15) { if (free(want + n)) { gym = want + n; break; } if (free(want - n)) { gym = want - n; break; } }
+      if (gym !== want) shifted.push(`${DAYS[d]} ${clock(mod(gym + up))}`);
+      hold.push([gym - go, gym + len + go]); after = gym + len + go;
+    }
+    const soon = wo && gym < 120, meal = (t, m) => Math.min(clear(t, m, hold), Math.max(bed - 70, 30));
+    add(0, 'Get up, drink water, open the curtains', 'rest', 10);
+    if (soon && !home) add(10, 'Banana or toast before training', 'food', 10); else if (wo && !soon) add(10, 'Wake-up stretch', 'move', 4, {routine: 'wake'});
+    add(soon ? after : meal(wo ? 30 : 15, 20), 'Breakfast with protein', 'food', 20);
+    const lunch = meal(soon ? Math.max(300, after + 150) : Math.max(270, r(720) < 420 ? r(720) : 300), 30);
+    add(lunch, 'Lunch with protein', 'food', 30);
+    if (s.work?.days.includes(d)) add(r(s.work.from), 'Work or school', 'focus', Math.min(600, mod(s.work.to - s.work.from)));
+    for (const f of fixed) { if (f.go) add(r(f.t) - f.go, `Leave for ${f.title}`, 'task', f.go); add(r(f.t), f.title, 'focus', f.mins); }
+    if (wo) {
+      if (!soon && Math.abs(gym - 75 - lunch) > 90 && gym > 180 && !hit(gym - 75, 10, hold.slice(0, -1))) add(gym - 75, 'Snack and water before training', 'food', 10);
+      if (!home && !soon) add(gym - 25, `Pack your bag, head to ${gymName}`, 'task', 25);
+      add(gym, PLAN[wo].name, 'move', len, {gym: wo});
+    } else {
+      const walk = clear(lunch + 60, 20, [...hold, ...job]); if (walk < bed - 90) add(walk, 'Easy walk, rest day', 'move', 20);
+      if (!d) add(clear(walk + 40, 30, hold), atGym() ? 'Plan the week, wash gym clothes, pack your bag' : 'Plan the week', 'task', 30);
+    }
+    add(meal(Math.max(660, lunch + 240), 30), 'Dinner with protein', 'food', 30);
+    add(bed - 60, 'Screens down, get ready for tomorrow', 'rest', 20);
+    add(bed - 30, 'Evening stretch', 'move', 5, {routine: 'evening'});
+    add(bed, 'Lights out', 'rest', 10);
   }
-  const sun = Math.min(wake, 450), S0 = [0];
-  add(S0, sun, 'Get up, drink water, open the curtains', 'rest', 10);
-  add(S0, sun + 15, 'Breakfast with protein', 'food', 20);
-  add(S0, 480, 'Get ready for church', 'task', 30);
-  add(S0, 515, 'Leave for church', 'task', 25);
-  add(S0, 540, 'Church', 'focus', 90);
-  add(S0, 720, 'Lunch with protein', 'food', 30);
-  add(S0, 810, 'Easy walk, no gym today', 'move', 20);
-  add(S0, 870, 'Plan the week, wash gym clothes, pack your bag', 'task', 30);
-  add(S0, 930, 'Recovery stretch', 'move', 5, {routine: 'evening'});
-  add(S0, 960, 'Snack before youth group', 'food', 15);
-  add(S0, 995, 'Leave for youth group', 'task', 25);
-  add(S0, 1020, 'Youth group', 'focus', 120);
-  add(S0, 1170, 'Dinner with protein', 'food', 30);
-  add(all, bed - 60, 'Screens down, get ready for tomorrow', 'rest', 20);
-  add([1, 2, 3, 4, 5, 6], bed - 30, 'Evening stretch', 'move', 5, {routine: 'evening'});
-  add(all, bed, 'Lights out', 'rest', 10);
   if (!S.start) { const t = today(); S.start = key(t.getDay() === 1 ? t : addDays(monday(t), 7)); }
-  S.items = list; S.ready = true; S.v = VERSION; save();
+  S.items = list; S.ready = true; S.v = VERSION; save(); return shifted;
 }
 
 /* ---------- screens ---------- */
@@ -106,18 +127,9 @@ let tab = 'today', picked = null;
 const daysPicker = on => `<div class="days">${[1,2,3,4,5,6,0].map(d => `<button type="button" data-day="${d}" aria-pressed="${on.includes(d)}">${DAYS[d]}</button>`).join('')}</div>`;
 const pickedDays = root => [...root.querySelectorAll('[data-day][aria-pressed=true]')].map(b => +b.dataset.day).sort();
 
-function setupForm() {
-  const s = S.setup;
-  return `<form id="setup">
-    <div class="row"><div class="grow"><label for="wake">I get up at</label><input id="wake" type="time" required value="${hhmm(s.wake)}"></div>
-    <div class="grow"><label for="bed">Lights out at</label><input id="bed" type="time" required value="${hhmm(s.bed)}"></div></div>
-    <div class="row"><div class="grow"><label for="at">Gym, Mon to Fri</label><input id="at" type="time" required value="${hhmm(s.at)}"></div>
-    <div class="grow"><label for="sat">Gym, Saturday</label><input id="sat" type="time" required value="${hhmm(s.sat)}"></div></div>
-    <p class="soft small" style="margin-top:12px">Sunday is your rest day, with church at 9 AM and youth group at 5 PM.</p>
-    <button class="btn main wide">${S.ready ? 'Rebuild my schedule' : 'Make my schedule'}</button></form>`;
-}
 const VIEWS = {
-  setup: () => `<div class="setup"><h1>Let's set up your week</h1><div class="card"><p>Six training days at Planet Fitness and one rest day. Set your times and you can change anything later.</p>${setupForm()}</div><div class="card" style="margin-top:14px"><h2>Used this app before?</h2><p class="soft">Bring back your schedule and workouts from a backup file.</p>${restoreButton()}</div></div>`,
+  setup: () => setupView(),
+  apps: () => appsView(),
   today: () => todayView(),
   body: () => bodyView(),
   move: () => trainView(),
@@ -127,33 +139,32 @@ const VIEWS = {
 const pageTop = (head, d = today()) => `<p class="date">${d.toLocaleDateString([], {weekday: 'long', month: 'long', day: 'numeric'})}</p><h1>${esc(head)}</h1>`;
 const lastWeek = () => [6,5,4,3,2,1,0].map(n => addDays(today(), -n));
 const activeDays = () => lastWeek().filter(d => activeMins(d) >= 10).length;
-/* Sunday is a planned rest day, so an empty one doesn't break the run. It just doesn't add to it. */
-function streak() { let n = 0, d = activeMins(today()) ? today() : addDays(today(), -1); for (;; d = addDays(d, -1)) { if (activeMins(d)) n++; else if (d.getDay()) return n; else if (!activeMins(addDays(d, -1))) return n; } }
+/* Planned rest days don't break the run when they're empty. They just don't add to it. */
+function streak() { let n = 0, gap = 0, d = activeMins(today()) ? today() : addDays(today(), -1); for (;; d = addDays(d, -1)) { if (activeMins(d)) { n++; gap = 0; } else if (workoutOn(d.getDay()) || ++gap > 6) return n; } }
 /* First lift on a given day where you've earned more weight. */
 function earned(day) {
   if (weekNo() === 3) return null;
-  for (const x of PLAN[day]?.ex || []) { const l = lastOf(x.name), t = target(x); if (l && t > l.at(-1)[0]) return {x, t, u: UNITS[x.type][0]}; }
+  for (const x of PLAN[day] ? exOf(day) : []) { const l = lastOf(x.name), t = target(x); if (l && t > l.at(-1)[0]) return {x, t, u: UNITS[x.type][0]}; }
   return null;
 }
 /* The headline on each page: the first line that fits what's really going on. */
 const HEAD = {
   today() {
-    const d = today(), day = d.getDay(), items = itemsFor(d), done = peek(d).done, now = order(nowMin()), p = PLAN[day], g = items.find(i => i.gym), e = earned(day);
+    const d = today(), day = d.getDay(), items = itemsFor(d), done = peek(d).done, now = order(nowMin()), g = items.find(i => i.gym), p = PLAN[g?.gym], e = earned(g?.gym);
     const ahead = t => items.find(i => i.title === t && !done[i.id] && order(i.t) + i.mins > now);
     const r = readiness();
     if (S.active) return `${PLAN[S.active.day].name} is waiting for you.`;
     if (items.length && items.every(i => done[i.id])) return 'Everything is done. Enjoy it.';
     if (now >= order(S.setup.bed) - 60) return `Wind down. Up at ${clock(S.setup.wake)}.`;
     if (!r && now < order(720)) return 'Good morning. How do you feel?';
-    if (!day) { const c = ahead('Church'), y = ahead('Youth group'); return c ? `Church at ${clock(c.t)}. Rest is the workout.` : y ? `Youth group at ${clock(y.t)}. Keep it easy.` : 'Rest up. Legs tomorrow.'; }
+    if (!g) { const f = S.setup.fixed.filter(f => f.days.includes(day)).map(f => ahead(f.title)).filter(Boolean).sort((a, b) => order(a.t) - order(b.t))[0], w = workoutOn((day + 1) % 7); return f ? `${f.title} at ${clock(f.t)}. ${order(f.t) < order(720) ? 'Rest is the workout.' : 'Keep it easy.'}` : w ? `Rest up. ${PLAN[w].name} tomorrow.` : 'Rest day. Move a little anyway.'; }
     if (g && done[g.id]) return `${p.name} is done. Eat and recover.`;
-    if (!g) return 'No gym today. Move a little anyway.';
     if (now > order(g.t) + g.mins) return `${p.name} is still open.`;
     if (r?.word === 'Easy' && weekNo() !== 3) return `${p.name}, but go lighter today.`;
     if (e) return `${p.name}. You earned ${e.t} ${e.u}.`;
     if (weekNo() === 3) return `${p.name}, but lighter. Recover this week.`;
     if (r?.word === 'Push') return `${p.name}. You're ready to push.`;
-    return S.hist.some(h => h.day === day) ? `${p.name} today. Beat last time.` : `${p.name} today. Find your weights.`;
+    return S.hist.some(h => h.day === g.gym) ? `${p.name} today. ${myPlan().gentle ? 'Nice and steady.' : 'Beat last time.'}` : `${p.name} today. ${usesWeight(g.gym) ? 'Find your weights.' : 'Learn the moves.'}`;
   },
   body() {
     const n = activeDays(), run = streak(), goal = S.setup.days.length, m = activeMins(today()), y = activeMins(addDays(today(), -1)), z = sleepAvg(), c = checkOf(today());
@@ -168,13 +179,13 @@ const HEAD = {
     return `${goal - n} more active ${goal - n === 1 ? 'day' : 'days'} to hit your goal.`;
   },
   move() {
-    const from = addDays(today(), -13), n = S.hist.filter(h => h.date >= key(from)).length, d = today().getDay(), next = d === 6 || !d ? 1 : d + 1;
+    const from = addDays(today(), -13), n = S.hist.filter(h => h.date >= key(from)).length, d = today().getDay(), next = [1, 2, 3, 4, 5, 6, 7].map(i => workoutOn((d + i) % 7)).find(Boolean), all = weekList().length;
     if (S.active) return 'Workout in progress.';
-    if (!S.hist.length) return 'Six workouts. Start with one.';
+    if (!S.hist.length) return all ? `${many(all, 'workout')} a week. Start with one.` : 'No workouts planned yet.';
     if (weekNo() === 3) return 'Recovery week. Lift lighter.';
-    if (earned(d || 1)) return 'You earned more weight.';
+    if (earned(workoutOn(d) || next)) return 'You earned more weight.';
     if (n >= 2) return `${n} workouts in 14 days.`;
-    return `Next up: ${PLAN[next].name}.`;
+    return next ? `Next up: ${PLAN[next].name}.` : 'No workouts planned yet.';
   }
   /* goals and me are in goals.js and universe.js */
 };
@@ -274,7 +285,7 @@ async function sendFile(f, done) {
 /* ---------- taps ---------- */
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.tab) { tab = d.tab; picked = null; draft = null; showAll = false; render(); scrollTo(0, 0); }
+  if (d.tab) { tab = d.tab; picked = null; sd = null; draft = null; showAll = false; render(); scrollTo(0, 0); }
   else if ('day' in d) b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
   else if (d.date) { const t = today(); picked = addDays(t, +d.date - (t.getDay() + 6) % 7); if (key(picked) === key(t)) picked = null; render(); }
   else if (d.tick) {
@@ -302,9 +313,7 @@ document.addEventListener('submit', e => {
   if (f.id !== 'setup' && f.id !== 'edit') return;
   const days = pickedDays(f); if (f.id !== 'setup' && !days.length) return toast('Pick at least one day');
   if (f.id === 'setup') {
-    if (S.ready && !confirm('Replace your current schedule?')) return;
-    S.setup = {wake: toMin($('#wake').value), bed: toMin($('#bed').value), at: toMin($('#at').value), sat: toMin($('#sat').value), level: 'regular', days: SETUP.days};
-    buildPlan(); navigator.storage?.persist?.(); tab = 'today'; picked = null; render(); scrollTo(0, 0); toast('Your schedule is ready');
+    saveSetup();
   } else {
     const v = {title: $('#e-title').value.trim(), t: toMin($('#e-t').value), mins: +$('#e-m').value, kind: $('#e-k').value, routine: $('#e-r').value, days, remind: $('#e-n').checked};
     if (!v.title) return toast('Give it a name');

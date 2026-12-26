@@ -57,32 +57,31 @@ const byDate = () => S.hist.map((h, i) => ({h, i})).sort((a, b) => a.h.date < b.
 const weeks12 = () => Array.from({length: 12}, (_, i) => addDays(monday(today()), (i - 11) * 7));
 /* Estimated one-rep max. Only sets of 12 or fewer, because the formula drifts above that. */
 const est = sets => Math.max(0, ...sets.filter(s => s[0] > 0 && s[1] > 0 && s[1] <= 12).map(([w, r]) => r === 1 ? w : w * (1 + r / 30)));
-const MAIN = {'Smith machine squat': 'plates only', 'Leg press': 'plates only', 'Hip thrust': 'plates only', 'Dumbbell bench press': 'one dumbbell', 'Seated dumbbell shoulder press': 'one dumbbell', 'Lat pulldown': '', 'Seated cable row': ''};
+const MAIN = {'Smith machine squat': 'plates only', 'Leg press': 'plates only', 'Hip thrust': 'plates only', 'Dumbbell bench press': 'one dumbbell', 'Seated dumbbell shoulder press': 'one dumbbell', 'Lat pulldown': '', 'Seated cable row': '', 'Barbell back squat': 'bar included', 'Barbell bench press': 'bar included', 'Barbell deadlift': 'bar included', 'Barbell overhead press': 'bar included', 'Hack squat': 'plates only', 'Chest press machine': '', 'Goblet squat': ''};
 const maxes = name => byDate().reverse().filter(({h}) => h.sets[name] && !h.easy).map(({h}) => ({d: h.date, v: Math.round(est(h.sets[name])), s: h.sets[name]})).filter(p => p.v);
-const NICK = {1: 'Legs', 2: 'Push', 3: 'Speed', 4: 'Power', 5: 'Pull', 6: 'Full', 0: 'Rest'};
 let allHist = false;
 
 function weekTiles() {
   const mon = monday(today()), t = key(today());
   const tiles = [0,1,2,3,4,5,6].map(n => {
-    const d = addDays(mon, n), k = key(d), w = d.getDay(), g = itemsFor(d).find(i => i.gym), done = S.hist.some(h => h.date === k && h.day === w) || (g && peek(d).done[g.id]);
-    const [mark, word] = done ? ['✓', 'done'] : !w ? ['–', 'rest day'] : k === t ? ['', 'today'] : k > t ? ['', 'planned'] : k < S.start ? ['·', 'before you started'] : ['·', 'not done'];
-    return `<button class="tile ${done ? 'fin' : ''} ${k === t ? 'cur' : ''}" ${w ? `data-preview="${w}"` : 'disabled'} aria-label="${DAYS[w]}, ${w ? PLAN[w].name : 'rest'}, ${word}"><span>${DAYS[w]}</span><i>${mark}</i><span>${NICK[w]}</span></button>`;
+    const d = addDays(mon, n), k = key(d), w = d.getDay(), g = itemsFor(d).find(i => i.gym), o = g?.gym, done = S.hist.some(h => h.date === k) || (g && peek(d).done[g.id]);
+    const [mark, word] = done ? ['✓', 'done'] : !o ? ['–', 'rest day'] : k === t ? ['', 'today'] : k > t ? ['', 'planned'] : k < S.start ? ['·', 'before you started'] : ['·', 'not done'];
+    return `<button class="tile ${done ? 'fin' : ''} ${k === t ? 'cur' : ''}" ${o ? `data-preview="${o}"` : 'disabled'} aria-label="${DAYS[w]}, ${o ? PLAN[o].name : 'rest'}, ${word}"><span>${DAYS[w]}</span><i>${mark}</i><span>${o ? PLAN[o].nick : 'Rest'}</span></button>`;
   }).join('');
-  return `<section class="card full"><div class="split"><h2>This week</h2><span class="soft">Week ${weekNo() + 1} of 4</span></div><div class="tiles">${tiles}</div><p style="margin-top:14px"><b>${WEEKS[weekNo()].name}.</b> <span class="soft">${WEEKS[weekNo()].tip}</span></p>
-    <details class="nums" ${S.hist.length ? '' : 'open'}><summary>All six workouts</summary>${[1,2,3,4,5,6].map(d => `<button class="routine" data-preview="${d}"><span class="day">${DAYS[d]}</span><span><b>${PLAN[d].name}</b><span class="soft">${PLAN[d].ex.length} exercises, about ${gymMins(d)} min</span></span></button>`).join('')}</details></section>`;
+  return `<section class="card full"><div class="split"><h2>This week</h2><span class="soft">Week ${weekNo() + 1} of 4</span></div><div class="tiles">${tiles}</div><p style="margin-top:14px"><b>${weekInfo().name}.</b> <span class="soft">${weekInfo().tip}</span></p>
+    <details class="nums" ${S.hist.length ? '' : 'open'}><summary>Your ${many(weekList().length, 'workout')}</summary>${weekList().map(([d, w]) => `<button class="routine" data-preview="${w}"><span class="day">${DAYS[d]}</span><span><b>${PLAN[w].name}</b><span class="soft">${many(exOf(w).length, 'exercise')}, about ${gymMins(w)} min</span></span></button>`).join('')}</details><button class="btn wide" data-setup>Plan: ${myPlan().name}. Change it</button></section>`;
 }
 function lastCard() {
   const last = byDate()[0]; if (!last) return empty('Last workout', 'Finish a workout and its weight, sets and top lifts show up here.');
-  const {h, i} = last, sets = setsIn(h), reps = PLAN[h.day].ex.filter(x => UNITS[x.type][1] === 'reps').reduce((n, x) => n + (h.sets[x.name] || []).reduce((m, s) => m + s[1], 0), 0);
+  const {h, i} = last, sets = setsIn(h), reps = repsIn(h), lb = moved(h);
   const tops = PLAN[h.day].ex.filter(x => h.sets[x.name]).slice(0, 3);
-  return `<section class="card"><div class="split"><h2>Last workout</h2><span class="soft">${nice_date(h.date, {weekday: 'short', month: 'short', day: 'numeric'})}</span></div><div class="big">${moved(h).toLocaleString()}<small>lb moved</small></div>
+  return `<section class="card"><div class="split"><h2>Last workout</h2><span class="soft">${nice_date(h.date, {weekday: 'short', month: 'short', day: 'numeric'})}</span></div><div class="big">${lb ? lb.toLocaleString() : h.mins}<small>${lb ? 'lb moved' : 'min'}</small></div>
     <div class="stats"><div><b>${sets.length}</b><span>sets</span></div><div><b>${reps}</b><span>reps</span></div><div><b>${h.mins}</b><span>min</span></div></div>
     <ul class="plain" style="margin-top:12px">${tops.map(x => `<li><b>${x.name}</b><span>${topSet(x, h.sets[x.name])}</span></li>`).join('')}</ul><button class="btn wide" data-hist="${i}">See every set</button></section>`;
 }
 const topSet = (x, sets) => { const s = [...sets].sort((a, b) => b[0] - a[0] || b[1] - a[1])[0]; return setText(x, s[0], s[1]); };
 function volumeCard() {
-  if (!S.hist.length) return empty('Weekly volume', 'See how much weight you move each week. Starts with your first workout.');
+  if (!S.hist.some(moved)) return empty('Weekly volume', 'See how much weight you move each week. Starts with your first workout that uses weights.');
   const ws = weeks12(), sum = {}, n = {}; for (const h of S.hist) { const k = key(monday(day(h.date))); sum[k] = (sum[k] || 0) + moved(h); n[k] = (n[k] || 0) + 1; }
   const vals = ws.map(w => sum[key(w)] || 0), full = vals.slice(0, 11).filter(Boolean), avg = full.length ? Math.round(full.reduce((a, b) => a + b, 0) / full.length) : 0;
   return `<section class="card"><h2>Weekly volume, 12 weeks</h2>${cols({say: `${vals[11].toLocaleString()} lb so far${avg ? `. Usual: ${avg.toLocaleString()}` : ' this week'}`,
@@ -122,11 +121,11 @@ function histSheet(i) {
   $('#sheet').showModal(); $('#sheet').scrollTop = 0;
 }
 function liftSheet(name) {
-  const p = maxes(name), v = p.at(-1).v, x = Object.values(PLAN).flatMap(d => d.ex).find(x => x.name === name);
+  const p = maxes(name), v = p.at(-1).v, x = liftNamed(name);
   $('#sheet').innerHTML = `<h1>${name}</h1><p class="soft">Estimated max${MAIN[name] ? `, ${MAIN[name]}` : ''}</p>${line({say: `${v} lb now${p.length > 1 ? `, from ${p[0].v} lb` : ''}`, pts: p.map(q => ({d: q.d, v: q.v, tip: `${nice_date(q.d)}: ${q.v} lb, from ${topSet(x, q.s)}`})), head: ['Date', 'Est. max', 'Top set'], rows: p.map(q => [nice_date(q.d), `${q.v} lb`, topSet(x, q.s)]).reverse()})}<button class="btn wide" data-close>Close</button>`;
   $('#sheet').showModal(); $('#sheet').scrollTop = 0;
 }
-const homeCards = () => `<section class="card"><h2>Can't make it to the gym?</h2>${Object.entries(ROUTINES).map(([id, r]) => `<button class="routine" data-start="${id}"><span class="mins">${routineMins(id)}<small>min</small></span><span><b>${r.name}</b><span class="soft">${r.about}</span></span></button>`).join('')}</section>
+const homeCards = () => `<section class="card"><h2>${atGym() ? "Can't make it to the gym?" : 'Quick extras'}</h2>${Object.entries(ROUTINES).map(([id, r]) => `<button class="routine" data-start="${id}"><span class="mins">${routineMins(id)}<small>min</small></span><span><b>${r.name}</b><span class="soft">${r.about}</span></span></button>`).join('')}</section>
   <section class="card"><h2>Did something else?</h2><p class="soft">A walk, basketball, a bike ride. It all counts.</p><form id="extra" class="row"><input id="xm" type="number" inputmode="numeric" min="1" max="600" required placeholder="Minutes" aria-label="Active minutes"><button class="btn main">Add</button></form></section>
   <section class="card"><p class="soft small">Hard is good, sharp pain is not. Stop if something hurts. Ask the gym staff to check your form on new lifts, and see a doctor first if you have an injury or health condition.</p></section>`;
 const trainView = () => `${pageTop(HEAD.move())}<div class="cards">${weekTiles()}<div class="cards one">${lastCard()}${volumeCard()}${gridCard()}${muscleCard()}</div><div class="cards one">${maxCard()}${histCard()}${homeCards()}</div></div>`;

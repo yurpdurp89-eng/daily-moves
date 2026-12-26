@@ -10,7 +10,7 @@ const sleepGoal = () => Math.min(9, Math.max(7, mod(S.setup.wake - S.setup.bed) 
 const checkOf = d => S.check[key(d)];
 const hrs = h => `${Math.floor(h)}h${h % 1 ? ' 30m' : ''}`;
 function checkCard() {
-  draft ||= {...(checkOf(today()) || {sleep: Math.round(sleepGoal() * 2) / 2})};
+  draft ||= {...(checkOf(today()) || {sleep: Math.round((S.nums[key(today())]?.sleep || sleepGoal()) * 2) / 2})};
   return `<section class="card" id="checkin"><h2>Morning check-in</h2>
     <div class="ask" id="q-sleep">How long did you sleep?</div><div class="sleep" role="group" aria-labelledby="q-sleep"><button class="btn" data-sleep="-0.5" aria-label="Half an hour less">−</button><div class="big" aria-live="polite">${hrs(draft.sleep)}</div><button class="btn" data-sleep="0.5" aria-label="Half an hour more">+</button></div>
     ${Object.entries(ASK).map(([k, [q, words]]) => `<div class="ask" id="q-${k}">${q}</div><div class="scale" role="group" aria-labelledby="q-${k}">${words.map((w, i) => `<button data-ask="${k}" data-v="${i}" aria-pressed="${draft[k] === i}">${w}</button>`).join('')}</div>`).join('')}
@@ -76,16 +76,16 @@ function missionCard(items, log, r) {
   const bed = find(/^lights out/i);
   const habit = S.habit ? box(log.habit, 'data-habit="tick"', S.habit, '<button class="text" data-habit="edit">Change</button>') : '<li><button class="btn wide" data-habit="edit" style="margin:6px 0">Pick one daily habit</button></li>';
   if (!g) {
-    const c = find(/^church/i), y = find(/^youth/i), w = find(/walk/i), p = find(/pack your bag/i);
-    return `<section class="card"><h2>Today's mission</h2><div class="title">${day ? 'Recover and move a little' : 'Rest, church and people'}</div>
-      <ul class="checks">${link(c, c && `${c.title}, ${clock(c.t)}`)}${link(y, y && `${y.title}, ${clock(y.t)}`)}${link(w, 'Easy walk')}${link(p, day ? 'Pack your bag' : 'Pack for Monday')}${link(bed, bed && `In bed by ${clock(bed.t)}`)}${habit}</ul></section>`;
+    const set = S.setup.fixed.map(f => items.find(i => i.title === f.title)).filter(Boolean).sort((a, b) => order(a.t) - order(b.t)), w = find(/walk/i), p = find(/pack your bag/i), next = workoutOn((day + 1) % 7);
+    return `<section class="card"><h2>Today's mission</h2><div class="title">${set.some(i => /church/i.test(i.title)) ? 'Rest, church and people' : 'Recover and move a little'}</div>
+      <ul class="checks">${set.map(i => link(i, `${i.title}, ${clock(i.t)}`)).join('')}${link(w, 'Easy walk')}${next ? link(p, `Pack for ${PLAN[next].name}`) : ''}${link(bed, bed && `In bed by ${clock(bed.t)}`)}${habit}</ul></section>`;
   }
-  const p = PLAN[g.gym], done = log.done[g.id], going = S.active?.day === g.gym, light = !done && r?.word === 'Easy' && weekNo() !== 3, easy = going ? S.active.easy : light || weekNo() === 3;
+  const p = PLAN[g.gym], ex = exOf(g.gym), done = log.done[g.id], going = S.active?.day === g.gym, light = !done && r?.word === 'Easy' && weekNo() !== 3, easy = going ? S.active.easy : light || weekNo() === 3;
   const h = S.hist.findLast(h => h.day === g.gym && h.date === key(today()));
-  const lift = x => { const t = target(x, easy), u = UNITS[x.type]; return `<li><b>${x.name}<small>${setsOf(x, easy)} sets of ${range(x)}${u[1] === 'sec' ? ' sec' : ''}</small></b><span>${!u[0] ? '' : t === '' ? 'Find it today' : `<strong>${t}</strong> ${u[0]}`}</span></li>`; };
+  const lift = x => { const t = target(x, easy), u = UNITS[x.type]; return `<li><b>${x.name}<small>${many(setsOf(x, easy), 'set')} of ${amount(x).replace(' reps', '')}</small></b><span>${!u[0] ? '' : t === '' ? 'Find it today' : `<strong>${t}</strong> ${u[0]}`}</span></li>`; };
   const start = (cls, text, l) => `<button class="btn ${cls} wide" data-gym="${g.gym}" data-for="${g.id}" ${l ? 'data-light' : ''}>${text}</button>`;
-  return `<section class="card"><h2>Today's mission</h2><div class="title">${p.name}</div><p class="soft">${done ? (h ? `Done in ${h.mins} min, ${Object.values(h.sets).flat().length} sets logged.` : 'Done.') : `${clock(g.t)}, about ${gymMins(g.gym)} min. ${light ? 'Lighter version for today.' : `Week ${weekNo() + 1}: ${WEEKS[weekNo()].name.toLowerCase()}.`}`}</p>
-    ${done ? '' : `<ul class="plain lifts">${p.ex.slice(0, 3).map(lift).join('')}</ul><button class="text" data-preview="${g.gym}">See all ${p.ex.length} exercises</button>
+  return `<section class="card"><h2>Today's mission</h2><div class="title">${p.name}</div><p class="soft">${done ? (h ? `Done in ${h.mins} min, ${Object.values(h.sets).flat().length} sets logged.` : 'Done.') : `${clock(g.t)}, about ${gymMins(g.gym)} min. ${light ? 'Lighter version for today.' : `Week ${weekNo() + 1}: ${weekInfo().name.toLowerCase()}.`}`}</p>
+    ${done ? '' : `<ul class="plain lifts">${ex.slice(0, 3).map(lift).join('')}</ul><button class="text" data-preview="${g.gym}">See ${ex.length > 1 ? `all ${ex.length} exercises` : 'the workout'}</button>
     ${going ? start('main', 'Continue workout') : light ? start('main', 'Start lighter workout', 1) + start('', 'Do the full workout') : start('main', 'Start workout')}`}
     <ul class="checks">${link(g, `${p.name} workout`)}${link(bed, bed && `In bed by ${clock(bed.t)}`)}${habit}</ul></section>`;
 }
