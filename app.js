@@ -145,7 +145,7 @@ const VIEWS = {
   goals: () => goalsView(),
   me: () => meView()
 };
-const pageTop = (head, d = today()) => `<p class="date">${d.toLocaleDateString([], {weekday: 'long', month: 'long', day: 'numeric'})}</p><h1>${esc(head)}</h1>`;
+const pageTop = (head, d = today()) => `<button class="asknick" data-nicket>Ask Nicket</button><p class="date">${d.toLocaleDateString([], {weekday: 'long', month: 'long', day: 'numeric'})}</p><h1>${esc(head)}</h1>`;
 const lastWeek = () => [6,5,4,3,2,1,0].map(n => addDays(today(), -n));
 const activeDays = () => lastWeek().filter(d => activeMins(d) >= 10).length;
 /* Planned rest days don't break the run when they're empty. They just don't add to it. */

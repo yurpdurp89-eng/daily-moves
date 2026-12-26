@@ -1,7 +1,7 @@
 'use strict';
 /* Release number. On every publish, change it here, in sw.js and all through index.html.
    Just after a publish a phone can get the old page with the new code. Stop before anything runs, and load the page again. */
-const RELEASE = '4';
+const RELEASE = '5';
 if (document.documentElement.dataset.v !== RELEASE) {
   window.stop();
   let tried = true;
